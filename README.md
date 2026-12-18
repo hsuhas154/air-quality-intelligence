@@ -142,12 +142,13 @@ test across seasons.
 
 ### Known bad sensors
 
-Peenya, Bengaluru reports NO2 between 10 and 23 times its own city's median
-on 06, 07, 08 and 18 August and September, peaking at a 24-hour mean of 648
-ug/m3 while every other pollutant at that station sits at ordinary levels. A
-genuine NO2 episode of that size raises the other combustion tracers with it.
-Nothing else moved, on five separate days. That analyser is not measuring
-NO2.
+Peenya, Bengaluru (the CPCB station) reports NO2 between 10 and 23 times its
+own city's median on four days, 18 August and 6, 7 and 8 September, and at 5
+to 8 times on six more in August. It peaks at a 24-hour mean of 648 ug/m3 on
+8 September while every other pollutant at that station sits at ordinary
+levels. A genuine NO2 episode of that size raises the other combustion
+tracers with it. Nothing else moved on any of those days. That analyser is
+not measuring NO2.
 
 It is reported by `scripts/diagnose_aqi_extremes.py` and **not** excluded from
 any result. Dropping a station is a decision with its own bias, and the

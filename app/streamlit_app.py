@@ -216,8 +216,8 @@ st.markdown(
   city. The pipeline handled it correctly by publishing nothing; the hole is
   real and is not filled in.
 - Peenya, Bengaluru reports NO2 at 10 to 23 times its own city's median on
-  five separate days while every other pollutant there sits at ordinary
-  levels. That analyser is not measuring NO2. It is reported by
+  four days, and 5 to 8 times on six more, while every other pollutant there
+  sits at ordinary levels. That analyser is not measuring NO2. It is reported by
   `scripts/diagnose_aqi_extremes.py` and **not** excluded from any result.
 - The holdout carries 451 observations, which is 19 blocks of 24 hours. At
   that size almost nothing resolves, including climatology's 29 percent
