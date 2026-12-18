@@ -1,5 +1,5 @@
 ====================================================================================================
-OPENAQ SENSOR RETENTION DIAGNOSTIC — CORRECTED
+OPENAQ SENSOR RETENTION DIAGNOSTIC: CORRECTED
 ====================================================================================================
 
 READ-ONLY. No database modifications are performed.
