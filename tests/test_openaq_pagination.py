@@ -98,3 +98,22 @@ def test_a_short_page_ends_pagination(monkeypatch):
 
     assert len(df) == 17
     assert calls == [1]
+
+
+def test_a_reading_without_a_timestamp_is_dropped(monkeypatch):
+    """measurements.ts is NOT NULL, so one such row would abort the insert.
+
+    The deduplication also used to record the missing timestamp as seen, so
+    the first undated reading was kept and only later ones were dropped.
+    """
+    data = _observations(5)
+    data[1] = {**data[1], "period": {}}
+    data[3] = {**data[3], "period": {"datetimeFrom": {}}}
+
+    _install(monkeypatch, lambda params: data)
+    df = fetch_sensor_measurements(
+        1, datetime(2026, 7, 1, tzinfo=UTC), datetime(2026, 7, 2, tzinfo=UTC)
+    )
+
+    assert len(df) == 3
+    assert df["ts"].notna().all()

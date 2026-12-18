@@ -82,6 +82,13 @@ def fetch_sensor_measurements(
             datetime_from = period.get("datetimeFrom") or {}
             timestamp = datetime_from.get("utc")
 
+            # A reading with no timestamp cannot be placed in time, and
+            # measurements.ts is NOT NULL, so storing it would abort the whole
+            # insert for this sensor. It is not a measurement, so it is dropped
+            # here, at the boundary.
+            if not timestamp:
+                continue
+
             # The same observation must never be counted twice if the
             # provider returns overlapping pages.
             if timestamp in seen:
