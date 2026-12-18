@@ -17,7 +17,7 @@ disagrees with it, the spreadsheet wins, and one did; see the retraction
 below.
 
 `tests/test_aqi.py` holds `reference_sub_index`, a direct transcription of
-those cell formulas, and checks this module against it across a dense grid for
+those cell formulas apart from the two O3 cells described below, and checks this module against it across a dense grid for
 every pollutant. The spreadsheet also ships with sample inputs and cached
 results, reproduced in
 `test_reproduces_the_worked_example_shipped_in_the_spreadsheet`.
@@ -104,8 +104,11 @@ reading before the spreadsheet could be opened, and they were wrong.
 Two cells for O3 do not follow the pattern every other pollutant follows.
 
 The 208 to 748 band divides by 539 rather than by its actual width of 540, so
-at 748 it returns 400.19 instead of 400. That is a rounding artefact and is
-harmless at integer precision.
+at 748 it returns 400.19 instead of 400. That is small but not harmless after
+rounding: across the band the two divisors differ by up to 0.19 points, which
+moves the rounded sub-index by one on 450 of 5,401 readings taken 0.1 ug/m3
+apart, the first at 264.6 ug/m3. This module divides by 540, so the band ends
+exactly on 400 where the next one starts, as every other pollutant's does.
 
 The top band is a real error:
 

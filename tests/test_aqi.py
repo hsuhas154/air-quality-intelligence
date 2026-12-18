@@ -28,10 +28,12 @@ SIX = {"pm25": 24.4, "pm10": 77.3, "no2": 47.4, "so2": 28.0, "o3": 19.5, "co": 0
 def reference_sub_index(pollutant, c):
     """CPCB's spreadsheet formulas, transcribed from the cells D8 to D20.
 
-    The O3 top band is the one departure: the sheet writes
+    O3 is the one departure, in two cells. The sheet's 208 to 748 band
+    divides by 539 rather than the band's width of 540, which changes the
+    rounded result by one on some readings, and its top band writes
     `400+(C18-400)*(100/539)`, which subtracts the wrong breakpoint. The
-    consistent form is used here, and test_o3_top_band_is_continuous shows
-    why the literal one cannot be right.
+    consistent form is used for both, and test_o3_top_band_is_continuous
+    shows why the literal top band cannot be right.
     """
     if pollutant == "pm10":
         if c <= 50:
