@@ -2,13 +2,17 @@
 
 The published rules stopped the daily table reporting an AQI from one
 pollutant or from a handful of hours, and the minimum-pollutant count now
-reads 3 everywhere. The extremes did not move: Delhi still reports a daily
-minimum of 2 and Bengaluru a maximum of 607.
+reads 3 everywhere. What is left at either end of the table can no longer
+be blamed on the rules.
 
-So the remaining question is not about the rules. It is whether the
-concentrations feeding them are real. This script prints the pollutant
-concentrations behind each extreme station-day, with the hours behind each
-one, so the answer comes from the data instead of from a guess.
+So the remaining question is whether the concentrations feeding them are
+real. The extremes themselves are printed by the run rather than quoted
+here, because a figure written into prose goes stale; this docstring once
+quoted a Delhi minimum of 2 that the corrected table no longer holds.
+
+This script prints the pollutant concentrations behind each extreme
+station-day, with the hours behind each one, so the answer comes from the
+data instead of from a guess.
 
     python scripts/diagnose_aqi_extremes.py
     python scripts/diagnose_aqi_extremes.py --rows 15
