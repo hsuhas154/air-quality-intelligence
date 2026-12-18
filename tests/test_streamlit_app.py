@@ -51,3 +51,19 @@ def test_coverage_is_shown_as_a_percentage(page):
     assert len(tables) == 1
     coverage = tables[0]["Coverage"]
     assert ((coverage > 1) & (coverage <= 100)).all(), coverage.tolist()
+
+
+def test_the_page_leads_with_four_computed_headline_figures(page):
+    labels = [metric.label for metric in page.metric]
+    assert labels == [
+        "SARIMA against persistence, 18h",
+        "SARIMA against persistence, 24h",
+        "Random Forest against persistence, 24h",
+        "AQI autocorrelation at 24h",
+    ]
+
+
+def test_the_page_is_organised_into_tabs(page):
+    assert [tab.label for tab in page.tabs] == [
+        "Results", "Why 24 hours", "The data", "Method and limits"
+    ]

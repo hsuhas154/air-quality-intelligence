@@ -278,7 +278,7 @@ def comparison_frame(results: list[PairedComparison]) -> pd.DataFrame:
 
 
 def daily_city_aqi(features: pd.DataFrame) -> pd.DataFrame:
-    """Daily mean AQI per city, for the history chart."""
+    """Daily mean AQI per city, for the history chart, missing days kept."""
 
     column = "hourly_aqi" if "hourly_aqi" in features.columns else "aqi"
     usable = features[["city", "hour", column]].dropna()
@@ -286,11 +286,31 @@ def daily_city_aqi(features: pd.DataFrame) -> pd.DataFrame:
     if usable.empty:
         return pd.DataFrame(columns=["city", "day", "aqi"])
 
-    return (
+    daily = (
         usable.assign(day=usable["hour"].dt.floor("D"))
         .groupby(["city", "day"], as_index=False)[column]
         .mean()
         .rename(columns={column: "aqi"})
+    )
+
+    # A day with no AQI has no row, and a line drawn through the rows that
+    # exist joins straight across the gap, which hides it. Each city gets a
+    # row for every day in its span, empty where there was no AQI, so the
+    # chart breaks where the data does.
+    full = []
+
+    for city, group in daily.groupby("city"):
+        days = pd.date_range(group["day"].min(), group["day"].max(), freq="D")
+        full.append(
+            group.set_index("day")
+            .reindex(days)
+            .rename_axis("day")
+            .reset_index()
+            .assign(city=city)
+        )
+
+    return (
+        pd.concat(full, ignore_index=True)[["city", "day", "aqi"]]
         .sort_values(["city", "day"])
         .reset_index(drop=True)
     )
@@ -327,3 +347,163 @@ def coverage_summary(features: pd.DataFrame) -> pd.DataFrame:
         )
 
     return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------------------
+# What the page shows, shaped for display
+# ---------------------------------------------------------------------------
+
+
+def result_panels(artifacts: Artifacts) -> list[tuple[str, pd.DataFrame]]:
+    """Each evaluation's comparison table, in the order the page offers them.
+
+    Cross-validation comes first because it carries the most observations;
+    the holdout last, because it was read twice and resolves least.
+    """
+
+    panels: list[tuple[str, pd.DataFrame]] = []
+    predictions = artifacts.forecast_predictions
+
+    if predictions is not None and not predictions.empty:
+        for horizon in sorted(predictions["horizon"].dropna().unique()):
+            rows = predictions[predictions["horizon"] == horizon]
+            frame = comparison_frame(comparisons(rows, f"target_aqi_{int(horizon)}h"))
+
+            if not frame.empty:
+                panels.append((f"Cross-validation, {int(horizon)}h", frame))
+
+    holdout = artifacts.holdout_predictions
+
+    if holdout is not None and not holdout.empty:
+        frame = comparison_frame(comparisons(holdout, "target_aqi_24h"))
+
+        if not frame.empty:
+            panels.append(("Holdout, 24h", frame))
+
+    return panels
+
+
+@dataclass(frozen=True)
+class Headline:
+    """One headline figure: a label, the value, and what it supports."""
+
+    label: str
+    value: str
+    detail: str
+
+
+def plain_verdict(verdict: str) -> str:
+    """The verdict with the baseline named, for a reader who sees one line.
+
+    PairedComparison.verdict says "better than the baseline" and plain
+    "worse"; on a page that shows them away from their table, both should
+    say what they are measured against. "not resolved" keeps its block count.
+    """
+
+    if verdict == "worse":
+        return "worse than persistence"
+
+    return verdict.replace("the baseline", "persistence")
+
+
+def _gain_headline(label: str, frame: pd.DataFrame, model: str) -> Headline | None:
+    rows = frame[frame["model"] == MODEL_LABELS[model]]
+
+    if rows.empty:
+        return None
+
+    row = rows.iloc[0]
+
+    return Headline(
+        label=label,
+        value=f"{row['gain']:+.2f} AQI points",
+        detail=f"95% interval [{row['ci_low']:+.2f}, {row['ci_high']:+.2f}]: "
+        f"{plain_verdict(row['verdict'])}",
+    )
+
+
+def headline_figures(artifacts: Artifacts) -> list[Headline]:
+    """The four numbers the page leads with, computed rather than typed in.
+
+    Every value comes from the committed outputs through the same code as the
+    tables, so a rerun that moves a number moves it here too.
+    """
+
+    panels = dict(result_panels(artifacts))
+    headlines: list[Headline | None] = []
+
+    if "Cross-validation, 18h" in panels:
+        headlines.append(
+            _gain_headline(
+                "SARIMA against persistence, 18h", panels["Cross-validation, 18h"], "sarima"
+            )
+        )
+
+    if "Cross-validation, 24h" in panels:
+        frame = panels["Cross-validation, 24h"]
+        headlines.append(_gain_headline("SARIMA against persistence, 24h", frame, "sarima"))
+        headlines.append(
+            _gain_headline("Random Forest against persistence, 24h", frame, "random_forest")
+        )
+
+    if artifacts.features is not None and not artifacts.features.empty:
+        table = window_overlap_table(artifacts.features, [AVERAGING_HOURS])
+        correlation = float(table["autocorrelation"].iloc[0])
+        headlines.append(
+            Headline(
+                label="AQI autocorrelation at 24h",
+                value=f"{correlation:.2f}",
+                detail="The averaging windows share no hours at 24h, so this is "
+                "the atmosphere's own persistence.",
+            )
+        )
+
+    return [headline for headline in headlines if headline is not None]
+
+
+def display_comparison_table(frame: pd.DataFrame) -> pd.DataFrame:
+    """A comparison table as a reader needs it.
+
+    The persistence MAE and n are the same on every row, so they go in the
+    caption rather than repeating down a column. Win rate is converted to a
+    percentage here, once, rather than by a column format.
+    """
+
+    if frame.empty:
+        return pd.DataFrame(columns=["Model", "MAE", "Gain", "95% interval", "Win rate", "Verdict"])
+
+    return pd.DataFrame(
+        {
+            "Model": frame["model"],
+            "MAE": frame["mae"],
+            "Gain": frame["gain"],
+            "95% interval": [
+                f"[{low:+.2f}, {high:+.2f}]"
+                for low, high in zip(frame["ci_low"], frame["ci_high"], strict=True)
+            ],
+            "Win rate": frame["win_rate"] * 100,
+            "Verdict": [plain_verdict(verdict) for verdict in frame["verdict"]],
+        }
+    ).reset_index(drop=True)
+
+
+def display_coverage_table(summary: pd.DataFrame) -> pd.DataFrame:
+    """The coverage summary with percentages and plain timestamps."""
+
+    if summary.empty:
+        return pd.DataFrame()
+
+    def stamp(value: object) -> str:
+        return pd.Timestamp(value).strftime("%d %b %Y, %H:%M UTC")
+
+    return pd.DataFrame(
+        {
+            "City": summary["city"],
+            "Hours with an AQI": summary["hours_with_aqi"],
+            "Hours in span": summary["hours_in_span"],
+            "Coverage": summary["coverage"] * 100,
+            "Days with an AQI": summary["days_with_aqi"],
+            "First hour": [stamp(value) for value in summary["first_hour"]],
+            "Last hour": [stamp(value) for value in summary["last_hour"]],
+        }
+    )

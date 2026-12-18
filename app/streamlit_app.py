@@ -4,6 +4,10 @@ Reads the committed run artifacts in outputs/, so a fresh clone can start it
 without a database or ninety days of ingestion:
 
     streamlit run app/streamlit_app.py
+
+The page only lays things out. Every number on it comes from
+air_quality_intelligence.dashboard.data, which is tested, and through it from
+analysis.significance, the same code the command-line evaluation uses.
 """
 
 from __future__ import annotations
@@ -16,17 +20,19 @@ from air_quality_intelligence.dashboard.charts import (
     window_overlap_figure,
 )
 from air_quality_intelligence.dashboard.data import (
-    comparison_frame,
-    comparisons,
     coverage_summary,
     daily_city_aqi,
+    display_comparison_table,
+    display_coverage_table,
+    headline_figures,
     load_artifacts,
+    result_panels,
     window_overlap_table,
 )
 
 st.set_page_config(
     page_title="Air Quality Intelligence",
-    page_icon="chart_with_upwards_trend",
+    page_icon=":material/air:",
     layout="wide",
 )
 
@@ -43,9 +49,10 @@ data = artifacts()
 
 st.title("Air Quality Intelligence")
 st.caption(
-    "24-hour CPCB air quality index forecasting for Delhi and Bengaluru. "
-    "Every number here is computed from the committed run outputs by the "
-    "same code the command-line evaluation uses."
+    "Forecasting the CPCB air quality index 18 and 24 hours ahead for Delhi and "
+    "Bengaluru, June to September 2026. Every number on this page is computed "
+    "from the committed run outputs by the same code the command-line "
+    "evaluation uses."
 )
 
 if data.missing:
@@ -57,182 +64,189 @@ if data.missing:
     )
 
 # ---------------------------------------------------------------------------
-# The finding
+# Headline figures
 # ---------------------------------------------------------------------------
 
-st.header("Why a short-horizon forecast proves nothing")
+headlines = headline_figures(data)
 
-st.markdown(
-    "The AQI at any hour is a mean over the previous 24 hours. So the AQI "
-    "now and the AQI **h** hours from now are computed from windows that "
-    "share `(24-h)/24` of their observations. At one hour ahead, 96 percent "
-    "of the answer has already been measured, and any model will look "
-    "excellent producing it."
+if headlines:
+    for column, headline in zip(st.columns(len(headlines)), headlines, strict=True):
+        with column, st.container(border=True):
+            st.metric(headline.label, headline.value)
+            st.caption(headline.detail)
+
+results_tab, horizon_tab, data_tab, limits_tab = st.tabs(
+    ["Results", "Why 24 hours", "The data", "Method and limits"]
 )
 
-if data.features is not None and not data.features.empty:
-    overlap = window_overlap_table(data.features, range(1, 49))
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
 
-    st.plotly_chart(window_overlap_figure(overlap, DARK), **CHART)
-
-    at_24 = overlap.loc[overlap["horizon"] == 24]
-    correlation = float(at_24["autocorrelation"].iloc[0]) if len(at_24) else float("nan")
-
+with results_tab:
     st.markdown(
-        f"**The overlap story is only half of it.** At 24 hours the windows "
-        f"share nothing at all, and the AQI is still autocorrelated at "
-        f"**{correlation:.2f}**. That residual is real atmospheric "
-        "persistence: weather regimes last longer than a day. It is why "
-        "persistence is a genuinely strong baseline at 24 hours rather than "
-        "a straw man, and why a model that extrapolates the trend can beat "
-        "it."
+        "Each model's mean gain in absolute error over **persistence**, which "
+        "forecasts that the AQI will stay where it is now. A dot right of the "
+        "dashed line is better than persistence. The line through it is a "
+        "95 percent **moving-block bootstrap** interval: consecutive hours of a "
+        "24-hour rolling mean share most of their observations, so whole "
+        "24-hour blocks are resampled. An interval that crosses the dashed "
+        "line is **not resolved**, which is not the same as no difference."
     )
 
-    with st.expander("Table view"):
-        st.dataframe(
-            overlap.rename(
-                columns={
-                    "horizon": "Horizon (h)",
-                    "window_overlap": "Window overlap",
-                    "autocorrelation": "Autocorrelation (pooled)",
-                    "n": "Paired observations",
-                }
-            ).round(3),
-            width="stretch",
-            hide_index=True,
-        )
+    panels = dict(result_panels(data))
 
-# ---------------------------------------------------------------------------
-# Models
-# ---------------------------------------------------------------------------
+    if panels:
+        names = list(panels)
+        chosen = st.segmented_control(
+            "Evaluation", names, default=names[0], label_visibility="collapsed"
+        ) or names[0]
+        frame = panels[chosen]
 
-st.header("Does anything beat persistence?")
+        st.plotly_chart(comparison_figure(frame, DARK), **CHART)
 
-st.markdown(
-    "Mean gain in MAE against persistence, with a **moving-block bootstrap** "
-    "interval. Consecutive hours of a 24-hour rolling mean share most of "
-    "their observations, so a run of good hours is one event rather than "
-    "twenty-four independent successes; resampling 24-hour blocks keeps that "
-    "dependence. An interval crossing the dashed line is **not resolved**, "
-    "which is not the same as no difference."
-)
-
-panels = []
-
-if data.forecast_predictions is not None and not data.forecast_predictions.empty:
-    for horizon in sorted(data.forecast_predictions["horizon"].dropna().unique()):
-        rows = data.forecast_predictions[
-            data.forecast_predictions["horizon"] == horizon
-        ]
-        panels.append(
-            (
-                f"Cross-validation, {int(horizon)}h",
-                comparison_frame(comparisons(rows, f"target_aqi_{int(horizon)}h")),
+        first = frame.iloc[0]
+        st.caption(
+            f"All models scored on the same {int(first['n'])} hours. Persistence "
+            f"MAE on them: {first['baseline_mae']:.2f} AQI points."
+            + (
+                " The holdout is the latest 20 percent of each city's record, "
+                "embargoed from training. It has been read twice: once in "
+                "September, and once in December after the weather repair "
+                "described under Method and limits, with no model change."
+                if chosen.startswith("Holdout")
+                else " Ten expanding-window folds, embargoed at each boundary."
             )
         )
 
-if data.holdout_predictions is not None and not data.holdout_predictions.empty:
-    panels.append(
-        (
-            "Embargoed holdout, 24h",
-            comparison_frame(comparisons(data.holdout_predictions, "target_aqi_24h")),
+        st.dataframe(
+            display_comparison_table(frame),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "MAE": st.column_config.NumberColumn(format="%.2f"),
+                "Gain": st.column_config.NumberColumn(format="%+.2f"),
+                "Win rate": st.column_config.NumberColumn(
+                    format="%.1f%%", help="Share of hours the model was closer than persistence"
+                ),
+            },
         )
+
+    st.info(
+        "A SARIMA with at most four coefficients, which sees nothing but the "
+        "AQI's own history, beats a Random Forest given weather, lags, station "
+        "counts and six pollutants. In cross-validation the forest is clearly "
+        "worse than persistence, which is to say worse than doing nothing."
     )
 
-for title, frame in panels:
-    if frame.empty:
-        continue
+# ---------------------------------------------------------------------------
+# Why 24 hours
+# ---------------------------------------------------------------------------
 
-    st.subheader(title)
-    st.plotly_chart(comparison_figure(frame, DARK), **CHART)
-    st.dataframe(
-        frame.rename(
-            columns={
-                "model": "Model",
-                "n": "n",
-                "mae": "MAE",
-                "baseline_mae": "Persistence MAE",
-                "gain": "Gain",
-                "ci_low": "CI low",
-                "ci_high": "CI high",
-                "win_rate": "Win rate",
-                "verdict": "Verdict",
-            }
-        )
-        .drop(columns=["resolved"])
-        # win_rate is a fraction. The column format below prints the number
-        # it is given followed by a percent sign, so the fraction has to be
-        # turned into a percentage first: unconverted, 0.558 showed as 0.6%.
-        .assign(**{"Win rate": lambda table: table["Win rate"] * 100}),
-        width="stretch",
-        hide_index=True,
-        column_config={
-            "MAE": st.column_config.NumberColumn(format="%.3f"),
-            "Persistence MAE": st.column_config.NumberColumn(format="%.3f"),
-            "Gain": st.column_config.NumberColumn(format="%+.3f"),
-            "CI low": st.column_config.NumberColumn(format="%+.3f"),
-            "CI high": st.column_config.NumberColumn(format="%+.3f"),
-            "Win rate": st.column_config.NumberColumn(format="%.1f%%"),
-        },
+with horizon_tab:
+    st.markdown(
+        "The AQI at any hour is a mean over the previous 24 hours, so the AQI "
+        "now and the AQI **h** hours from now are computed from windows that "
+        "share `(24-h)/24` of their observations. One hour ahead, 96 percent of "
+        "the answer has already been measured, and any model looks excellent "
+        "producing it. That is why this project forecasts 18 and 24 hours ahead."
     )
 
-st.info(
-    "A SARIMA with at most four coefficients, which sees nothing but the AQI's own history, "
-    "beats a Random Forest given weather, lags, station counts and six "
-    "pollutants. The forest is measurably worse than doing nothing at all."
-)
+    if data.features is not None and not data.features.empty:
+        overlap = window_overlap_table(data.features, range(1, 49))
+
+        st.plotly_chart(window_overlap_figure(overlap, DARK), **CHART)
+
+        at_24 = overlap.loc[overlap["horizon"] == 24]
+        correlation = float(at_24["autocorrelation"].iloc[0]) if len(at_24) else float("nan")
+
+        st.markdown(
+            f"**Overlap is only half of it.** At 24 hours the windows share "
+            f"nothing, and the AQI is still autocorrelated at **{correlation:.2f}**. "
+            "That residual is the atmosphere's own persistence: weather regimes "
+            "last longer than a day. It makes persistence a genuinely strong "
+            "baseline at 24 hours rather than a straw man."
+        )
+
+        with st.expander("Table view"):
+            st.dataframe(
+                overlap[["horizon", "window_overlap", "autocorrelation", "n"]].rename(
+                    columns={
+                        "horizon": "Horizon (h)",
+                        "window_overlap": "Window overlap",
+                        "autocorrelation": "Autocorrelation, both cities",
+                        "n": "Paired hours",
+                    }
+                ),
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Window overlap": st.column_config.NumberColumn(format="%.3f"),
+                    "Autocorrelation, both cities": st.column_config.NumberColumn(
+                        format="%.3f"
+                    ),
+                },
+            )
 
 # ---------------------------------------------------------------------------
 # The data
 # ---------------------------------------------------------------------------
 
-st.header("The data, gaps included")
+with data_tab:
+    if data.features is not None and not data.features.empty:
+        st.markdown(
+            "Daily mean of the hourly city AQI. Gaps are days without a valid "
+            "AQI: the model's AQI needs all six pollutants and a full averaging "
+            "window, and the network did not always provide one."
+        )
+        st.plotly_chart(history_figure(daily_city_aqi(data.features), DARK), **CHART)
 
-if data.features is not None and not data.features.empty:
-    st.plotly_chart(history_figure(daily_city_aqi(data.features), DARK), **CHART)
+        st.dataframe(
+            display_coverage_table(coverage_summary(data.features)),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Coverage": st.column_config.NumberColumn(format="%.1f%%"),
+            },
+        )
 
-    coverage = coverage_summary(data.features)
+# ---------------------------------------------------------------------------
+# Method and limits
+# ---------------------------------------------------------------------------
 
-    st.dataframe(
-        coverage.rename(
-            columns={
-                "city": "City",
-                "feature_rows": "Feature rows",
-                "hours_with_aqi": "Hours with an AQI",
-                "hours_in_span": "Hours in span",
-                "coverage": "Coverage",
-                "first_hour": "First",
-                "last_hour": "Last",
-                "days_with_aqi": "Days with an AQI",
-            }
-        ).assign(Coverage=lambda table: table["Coverage"] * 100),
-        width="stretch",
-        hide_index=True,
-        column_config={
-            "Coverage": st.column_config.NumberColumn(format="%.1f%%"),
-        },
-    )
+with limits_tab:
+    st.markdown(
+        """
+**How the numbers are made.** The AQI follows CPCB's own calculator
+spreadsheet cell by cell. Cross-validation uses ten chronological
+expanding-window folds; training rows whose target falls after a fold's
+cutoff are dropped, so no model learns from the period it is scored on.
+SARIMA is refitted per fold and city on training data only, then stepped
+forward hour by hour.
 
-st.markdown(
-    """
 **Known limitations, stated rather than hidden.**
 
-- An ingestion gap on 27 to 29 August produced no publishable AQI in either
-  city. The pipeline handled it correctly by publishing nothing; the hole is
-  real and is not filled in.
-- Peenya, Bengaluru reports NO2 at 10 to 23 times its own city's median on
-  four days, and 5 to 8 times on six more, while every other pollutant there
-  sits at ordinary levels. That analyser is not measuring NO2. It is reported by
+- **The holdout has been read twice.** The first month of weather was
+  missing when the holdout was first read in September. It was refetched in
+  December and the holdout read again, with no model change. Persistence,
+  SARIMA and climatology came out identical; the Random Forest's holdout MAE
+  moved from 16.75 to 17.88.
+- **The holdout resolves almost nothing.** 451 observations is 19 blocks of
+  24 hours. At that size not even climatology's 29 percent deficit clears
+  the interval. That is a limit on the test, not a finding about the models.
+- **27 to 29 August has no AQI** in either city: an ingestion gap left no
+  station with three pollutants and sixteen hours each. The pipeline
+  published nothing, correctly, and the hole is not filled in.
+- **Peenya, Bengaluru reports NO2** at 10 to 23 times its city's median on
+  four days, and 5 to 8 times on six more, while its other pollutants sit at
+  ordinary levels. That analyser is not measuring NO2. It is reported by
   `scripts/diagnose_aqi_extremes.py` and **not** excluded from any result.
-- The holdout carries 451 observations, which is 19 blocks of 24 hours. At
-  that size almost nothing resolves, including climatology's 29 percent
-  deficit. That is a limit on the test, not a finding about the models.
-- Ninety days is one season. The model cannot learn seasonality and the
+- **Ninety days is one season.** The model cannot learn seasonality and the
   evaluation cannot test across seasons.
 """
-)
+    )
 
-st.caption(
-    "Sources for every AQI constant are in docs/aqi-references.md, traced to "
-    "CPCB's own calculator spreadsheet."
-)
+    st.caption(
+        "Sources for every AQI constant are in docs/aqi-references.md, traced to "
+        "CPCB's own calculator spreadsheet."
+    )

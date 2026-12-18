@@ -276,3 +276,77 @@ def test_daily_history_survives_a_frame_with_no_usable_aqi():
     frame["hourly_aqi"] = np.nan
 
     assert daily_city_aqi(frame).empty
+
+
+# ---------------------------------------------------------------------------
+# Display helpers
+# ---------------------------------------------------------------------------
+
+from air_quality_intelligence.dashboard.data import (  # noqa: E402
+    Artifacts,
+    display_comparison_table,
+    display_coverage_table,
+    headline_figures,
+    plain_verdict,
+    result_panels,
+)
+
+
+def artifacts_with_results():
+    rows = predictions().assign(horizon=24, fold=1)
+    return Artifacts(
+        features=features(), forecast_predictions=rows, holdout_predictions=predictions()
+    )
+
+
+def test_panels_come_in_a_fixed_order_with_the_holdout_last():
+    titles = [title for title, _ in result_panels(artifacts_with_results())]
+    assert titles == ["Cross-validation, 24h", "Holdout, 24h"]
+
+
+def test_headline_figures_are_computed_from_the_outputs():
+    """The tiles must move when a rerun moves a number, so nothing is typed in."""
+    artifacts = artifacts_with_results()
+    headlines = {h.label: h for h in headline_figures(artifacts)}
+    frame = dict(result_panels(artifacts))["Cross-validation, 24h"]
+    sarima = frame[frame["model"] == "SARIMA"].iloc[0]
+
+    assert headlines["SARIMA against persistence, 24h"].value == f"{sarima['gain']:+.2f} AQI points"
+    assert f"{sarima['ci_low']:+.2f}" in headlines["SARIMA against persistence, 24h"].detail
+    assert "AQI autocorrelation at 24h" in headlines
+
+
+def test_headlines_skip_what_the_outputs_do_not_have():
+    assert headline_figures(Artifacts()) == []
+
+
+def test_verdicts_name_the_baseline():
+    assert plain_verdict("worse") == "worse than persistence"
+    assert plain_verdict("better than the baseline") == "better than persistence"
+    assert plain_verdict("not resolved, 19 blocks") == "not resolved, 19 blocks"
+
+
+def test_the_display_table_shows_win_rate_as_a_percentage_and_the_interval_as_text():
+    frame = comparison_frame(comparisons(predictions(), "target_aqi_24h"))
+    table = display_comparison_table(frame)
+
+    assert list(table.columns) == ["Model", "MAE", "Gain", "95% interval", "Win rate", "Verdict"]
+    assert table["Win rate"].tolist() == pytest.approx((frame["win_rate"] * 100).tolist())
+    assert table["95% interval"].iloc[0].startswith("[")
+    assert not any(v == "worse" for v in table["Verdict"])
+
+
+def test_the_coverage_table_shows_percentages_and_plain_timestamps():
+    frame = features(hours=240, cities=("Delhi",), gap=(60, 120))
+    table = display_coverage_table(coverage_summary(frame))
+    assert table["Coverage"].iloc[0] == pytest.approx(75.0)
+    assert table["First hour"].iloc[0] == "01 Jul 2026, 00:00 UTC"
+
+
+def test_days_without_an_aqi_stay_in_the_history_as_gaps():
+    """A line joined across missing days hides the gap it is meant to show."""
+    frame = features(hours=24 * 6, cities=("Delhi",), gap=(48, 96))
+    daily = daily_city_aqi(frame)
+
+    assert len(daily) == 6
+    assert daily["aqi"].isna().sum() == 2
