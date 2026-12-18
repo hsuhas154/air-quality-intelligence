@@ -41,6 +41,16 @@ DARK = {
 }
 
 
+# Where each CPCB AQI category begins, and the category that begins there.
+AQI_CATEGORY_BOUNDARIES = (
+    (50, "Satisfactory from 51"),
+    (100, "Moderate from 101"),
+    (200, "Poor from 201"),
+    (300, "Very poor from 301"),
+    (400, "Severe from 401"),
+)
+
+
 def theme(dark: bool) -> dict:
     return DARK if dark else LIGHT
 
@@ -195,7 +205,13 @@ def comparison_figure(frame: pd.DataFrame, dark: bool = False) -> go.Figure:
     figure.update_xaxes(title="Mean gain in MAE against persistence, AQI points")
     figure.update_yaxes(title=None)
 
-    return _base(figure, palette, height=60 + 52 * len(ordered))
+    figure = _base(figure, palette, height=90 + 56 * len(ordered))
+
+    # The "persistence" label sits above the plot area, so the top margin
+    # has to leave room for it or it is clipped.
+    figure.update_layout(margin={"l": 8, "r": 8, "t": 32, "b": 8})
+
+    return figure
 
 
 def history_figure(daily: pd.DataFrame, dark: bool = False) -> go.Figure:
@@ -211,6 +227,7 @@ def history_figure(daily: pd.DataFrame, dark: bool = False) -> go.Figure:
                 y=group["aqi"],
                 name=str(city),
                 mode="lines",
+                connectgaps=False,
                 line={
                     "width": 2,
                     "color": palette["series"][index % len(palette["series"])],
@@ -219,8 +236,38 @@ def history_figure(daily: pd.DataFrame, dark: bool = False) -> go.Figure:
             )
         )
 
+    # CPCB category boundaries, as thin reference lines with the category
+    # that begins there named in the right margin, outside the plot, where
+    # no data line can run through the label. Only boundaries inside the
+    # plotted range are drawn, so the axis is not stretched to show empty
+    # categories.
+    top = float(daily["aqi"].max()) if not daily.empty else 0.0
+
+    for boundary, category in AQI_CATEGORY_BOUNDARIES:
+        if boundary > top:
+            break
+
+        figure.add_hline(
+            y=boundary,
+            line={"width": 1, "color": palette["muted"], "dash": "dot"},
+        )
+        figure.add_annotation(
+            x=1,
+            xref="paper",
+            xanchor="left",
+            xshift=8,
+            y=boundary,
+            yref="y",
+            text=category,
+            showarrow=False,
+            font={"color": palette["muted"], "size": 11},
+        )
+
     figure.update_layout(hovermode="x unified")
     figure.update_xaxes(title=None)
-    figure.update_yaxes(title="Daily mean AQI")
+    figure.update_yaxes(title="Daily mean of the hourly city AQI", rangemode="tozero")
 
-    return _base(figure, palette, height=360)
+    figure = _base(figure, palette, height=380)
+    figure.update_layout(margin={"l": 8, "r": 150, "t": 8, "b": 8})
+
+    return figure

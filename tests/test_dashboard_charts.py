@@ -212,3 +212,18 @@ def test_a_single_city_history_still_renders():
     figure = history_figure(daily_city_aqi(frame))
 
     assert len(figure.data) == 1
+
+
+def test_category_lines_are_drawn_only_inside_the_plotted_range():
+    """A line at 300 on a chart that peaks at 130 would stretch the axis."""
+    figure = history_figure(daily_city_aqi(features()))
+    lines = {shape.y0 for shape in figure.layout.shapes}
+    peak = daily_city_aqi(features())["aqi"].max()
+
+    assert lines == {b for b in (50, 100, 200, 300, 400) if b <= peak}
+    assert all(shape.line.dash == "dot" for shape in figure.layout.shapes)
+
+
+def test_the_comparison_figure_leaves_room_for_the_persistence_label():
+    frame = comparison_frame(comparisons(predictions(), "target_aqi_24h"))
+    assert comparison_figure(frame).layout.margin.t >= 24
