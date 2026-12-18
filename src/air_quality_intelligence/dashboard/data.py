@@ -140,8 +140,15 @@ def window_overlap_table(
     are computed from windows that share (24-h)/24 of their observations.
     A forecast at h=1 is therefore predicting a number that is already 96
     percent determined by what has been measured, and any model will look
-    excellent doing it. The overlap, not the atmosphere, is what the
-    autocorrelation is tracking.
+    excellent doing it.
+
+    Overlap is not the whole story, and the table shows where it stops. At
+    h=24 the windows share nothing, yet the AQI is still autocorrelated at
+    about 0.79 on the 91-day data. That residual is atmospheric persistence,
+    which is why persistence is a serious baseline at 24 hours. An earlier
+    reading of this table concluded the reverse, that the autocorrelation was
+    overlap and nothing else; that came from the 30-day data and a wrong AQI,
+    and is withdrawn in analysis/horizon.py.
 
     Autocorrelation is pooled across cities by concatenating the paired
     observations rather than averaging each city's coefficient, which would
