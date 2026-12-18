@@ -64,11 +64,16 @@ class DailyAqiRow:
 def _normalize_units(df: pd.DataFrame) -> pd.DataFrame:
     """Convert every reading to its canonical AQI unit.
 
-    Stations expose the same pollutant through more than one sensor, and those
-    sensors do not agree on units: one reports ug/m3 and another ppb. Averaging
-    the raw values, as this module used to, mixes the two scales and produces a
-    concentration that belongs to neither. Rows whose unit cannot be converted
-    are dropped with the reason attached rather than silently averaged in.
+    OpenAQ lists two sensors per gas at most CPCB stations, an older one in
+    ug/m3 and a newer one in ppb (results/diagnostics/openaq_sensor_metadata.txt).
+    In the 91-day window only one of each pair reported, so the stored data
+    carries a single unit per pollutant: ppb for NO2, SO2 and CO, ug/m3 for
+    PM2.5, PM10 and O3. This module used to ignore the unit column, so what
+    actually went wrong was every ppb value read as ug/m3: NO2 1.88 times low,
+    SO2 2.62 times low, and CO wrong on both counts. Were both sensors of a
+    pair ever to report, ignoring units would also average two scales
+    together. Rows whose unit cannot be converted are dropped rather than
+    averaged in.
     """
 
     work = df.copy()
