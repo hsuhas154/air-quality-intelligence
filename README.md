@@ -11,10 +11,9 @@ Forest, and at 18 hours it beats persistence too.** AIC chose order (2,1,2) in 3
 its 40 cross-validation fits and (1,1,1) in the other five, all of them
 Bengaluru folds (`results/experiments/cv_embargo_run_2026-12-18.txt`). The
 seasonal term is off by default, so strictly it is an ARIMA fitted through
-statsmodels' SARIMAX. The Random Forest was given lags, station counts, six
-pollutants and, from 27 July onwards, weather (see Known gaps). It lost to a
-univariate model that sees nothing but the AQI's own history, by 28 percent at
-24 hours.
+statsmodels' SARIMAX. The Random Forest was given weather, lags, station
+counts and six pollutants. It lost to a univariate model that sees nothing but
+the AQI's own history, by 27 percent at 24 hours.
 
 **Most apparent wins in this project turned out to be artifacts, and finding
 that out is the work.** A 22 percent improvement came from folds covering 13
@@ -61,7 +60,7 @@ on the mean gain in MAE:
 | Model | Cross-validation, n=1340 | Embargoed holdout, n=451 |
 | --- | --- | --- |
 | SARIMA | +0.68 [-0.59, +2.08] | +1.31 [-0.14, +3.00] |
-| Random Forest | -5.86 [-9.22, -3.04] | -0.53 [-2.27, +3.54] |
+| Random Forest | -5.54 [-8.47, -2.87] | -1.67 [-3.49, +2.51] |
 | Climatology | -19.89 [-25.91, -13.70] | -4.74 [-10.80, +3.30] |
 
 18-hour horizon, cross-validation only:
@@ -69,7 +68,7 @@ on the mean gain in MAE:
 | Model | Mean gain in MAE | Win rate |
 | --- | --- | --- |
 | SARIMA | **+1.43 [+0.34, +2.83]** | 55.8% |
-| Random Forest | -3.61 [-5.64, -1.47] | 43.6% |
+| Random Forest | -3.39 [-5.25, -1.21] | 44.2% |
 | Climatology | -23.54 [-29.99, -17.26] | 17.0% |
 
 What that supports, and what it does not:
@@ -115,6 +114,9 @@ Reproduce with `python scripts/evaluate_horizon_forecast.py --sarima` and
 
 Two cities, Delhi and Bengaluru. 2.39 million pollutant measurements from 77
 reporting stations, plus hourly weather, over a 91-day ingestion window.
+The weather for the whole window comes from Open-Meteo's archive of past model
+runs, refetched in December 2026 after the first month was found missing; see
+Known gaps.
 
 | | Delhi | Bengaluru |
 | --- | --- | --- |
@@ -257,7 +259,8 @@ The things that make the numbers trustworthy, and the reasons each is there:
 - **A leakage guard on the feature list**, so a target column cannot reach the
   model by being renamed.
 - **A final holdout** that was embargoed and left untouched until the model
-  design was fixed.
+  design was fixed. It has since been read a second time, after a data
+  repair and with no model change; see Known gaps.
 
 ### On benchmarking SARIMA
 
@@ -314,17 +317,20 @@ mean while losing most hours, if its wins are larger.
 
 ## Known gaps
 
-- **The first month has no weather.** Every weather value from 26 June 00:00
-  to 27 July 15:00 UTC is missing, in all five cities: 760 hours of
-  temperature, humidity and wind, 791 of boundary-layer height. Open-Meteo
-  answered the September request with nulls for anything older than about 58
-  days, and they were stored as NaN, which hid them from SQL checks. So the
-  Random Forest had no weather at all in the first five cross-validation folds
-  at 24 hours (six at 18 hours), and about 55 percent of its holdout training
-  rows carry median-filled weather. SARIMA and persistence never used
-  weather. Filling the month from Open-Meteo's archive endpoint would change
-  the forest's inputs, and so its results, including on the spent holdout,
-  so it has not been done.
+- **The holdout has been read twice.** The first month of weather, 26 June
+  00:00 to 27 July 15:00 UTC, was missing in every city: Open-Meteo answered
+  the September request with nulls for anything older than about 58 days, and
+  they were stored as NaN, which hid them from SQL checks. The Random Forest
+  had trained without any weather in the first five or six cross-validation
+  folds. In December 2026 the whole window was refetched from Open-Meteo's
+  archive of past model runs, and both evaluations were rerun with no model
+  change. Persistence, SARIMA and climatology came out bit-for-bit identical.
+  The forest gained a quarter to a third of a point in cross-validation and
+  lost 1.1 points on the holdout (MAE 16.75 to 17.88), almost all of it from
+  training on real July weather rather than median-filled values. Its
+  holdout result stays unresolved either way. The September numbers are in
+  the git history, and the old weather in
+  `results/experiments/weather_before_backfill_2026-12-18.csv.gz`.
 - The raw-concentration results at 6 and 12 hours were produced on the earlier
   30-day dataset and have not been regenerated.
 - **SARIMA's 24-hour gain is unresolved, and the holdout cannot settle it.**

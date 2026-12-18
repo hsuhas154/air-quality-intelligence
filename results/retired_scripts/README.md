@@ -24,9 +24,9 @@ forecasting skill, and must not be quoted as a result.
 
 | Script | Question it asked | State when retired |
 | --- | --- | --- |
-| `compare_forecast_models.py` | Random Forest, HistGradientBoosting and XGBoost against persistence, 5 folds | Crashes: its first fold has no weather at all, because the weather table is empty before 27 July (see the README's Known gaps), and it requires the weather columns |
+| `compare_forecast_models.py` | Random Forest, HistGradientBoosting and XGBoost against persistence, 5 folds | Crashed: its first fold had no weather at all, because the weather table was empty before 27 July until the December 2026 backfill, and it requires the weather columns |
 | `evaluate_delta_baseline.py` | A mean-change baseline on the last 24 hours | Runs |
-| `evaluate_feature_ablation.py` | Which feature groups help a one-hour forest | Runs; its with-weather and without-weather results come out identical, which fits the missing month of weather |
+| `evaluate_feature_ablation.py` | Which feature groups help a one-hour forest | Runs; before the weather backfill its with-weather and without-weather results came out identical, which fits the missing month of weather |
 | `evaluate_final_holdout.py` | The one-hour holdout, superseded by `scripts/evaluate_horizon_holdout.py` | Runs |
 | `evaluate_rolling_forecast.py` | Expanding-window evaluation of the one-hour forest | Runs |
 | `evaluate_temporal_reduction.py` | Which lag and rolling features help a one-hour forest | Runs |

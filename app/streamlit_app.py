@@ -178,9 +178,8 @@ for title, frame in panels:
 
 st.info(
     "A SARIMA with at most four coefficients, which sees nothing but the AQI's own history, "
-    "beats a Random Forest given lags, station counts, six pollutants and, "
-    "from 27 July, weather. The forest is measurably worse than doing nothing "
-    "at all."
+    "beats a Random Forest given weather, lags, station counts and six "
+    "pollutants. The forest is measurably worse than doing nothing at all."
 )
 
 # ---------------------------------------------------------------------------
