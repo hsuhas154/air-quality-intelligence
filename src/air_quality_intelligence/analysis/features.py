@@ -87,9 +87,10 @@ def _normalize_measurement_units(
     entering the AQI calculation.
 
     Physically impossible results are handled by
-    _reject_implausible_measurements, which decides between a mislabelled
-    feed and a broken instrument rather than treating every impossible
-    value the same way.
+    _reject_implausible_measurements, which drops them as missing and names
+    any feed failing systematically. It does not decide whether a feed is
+    mislabelled or broken; that is a human judgement, recorded in
+    PROVIDER_UNIT_CORRECTIONS.
     """
     measurements = measurements.copy()
 
@@ -135,10 +136,10 @@ def _reject_implausible_measurements(
     report: bool = True,
 ) -> pd.DataFrame:
     """
-    Drop physically impossible concentrations, and fail on mislabelled feeds.
+    Drop physically impossible concentrations, and name feeds that fail often.
 
-    An impossible value has two very different causes and they need two
-    different responses:
+    An impossible value has two causes, a dead instrument and a mislabelled
+    unit, and this function treats them the same way on purpose.
 
     Every impossible reading is dropped as missing data. CPCB's own
     calculator already treats a non-positive reading as missing rather than
