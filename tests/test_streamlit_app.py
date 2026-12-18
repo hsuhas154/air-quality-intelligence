@@ -1,0 +1,53 @@
+"""The dashboard page itself, run headless against the committed outputs.
+
+The data layer is tested in test_dashboard.py. This covers what only the page
+does: what it puts in front of a reader. A win rate of 55.8 percent was shown
+as 0.6 percent because the page formatted a fraction as a percentage.
+"""
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit")
+pytest.importorskip("plotly")
+
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def page():
+    import os
+
+    previous = os.getcwd()
+    os.chdir(ROOT)
+
+    try:
+        app = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=120)
+        app.run()
+        yield app
+    finally:
+        os.chdir(previous)
+
+
+def test_the_page_renders_without_an_exception(page):
+    assert not page.exception
+
+
+def test_win_rates_are_shown_as_percentages_not_fractions(page):
+    tables = [t.value for t in page.dataframe if "Win rate" in t.value.columns]
+
+    assert tables
+    for table in tables:
+        assert (table["Win rate"] > 1).all(), table["Win rate"].tolist()
+        assert (table["Win rate"] <= 100).all()
+
+
+def test_coverage_is_shown_as_a_percentage(page):
+    tables = [t.value for t in page.dataframe if "Coverage" in t.value.columns]
+
+    assert len(tables) == 1
+    coverage = tables[0]["Coverage"]
+    assert ((coverage > 1) & (coverage <= 100)).all(), coverage.tolist()

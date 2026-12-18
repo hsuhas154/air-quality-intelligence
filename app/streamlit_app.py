@@ -158,7 +158,12 @@ for title, frame in panels:
                 "win_rate": "Win rate",
                 "verdict": "Verdict",
             }
-        ).drop(columns=["resolved"]),
+        )
+        .drop(columns=["resolved"])
+        # win_rate is a fraction. The column format below prints the number
+        # it is given followed by a percent sign, so the fraction has to be
+        # turned into a percentage first: unconverted, 0.558 showed as 0.6%.
+        .assign(**{"Win rate": lambda table: table["Win rate"] * 100}),
         use_container_width=True,
         hide_index=True,
         column_config={
@@ -201,7 +206,7 @@ if data.features is not None and not data.features.empty:
                 "last_hour": "Last",
                 "days_with_aqi": "Days with an AQI",
             }
-        ),
+        ).assign(Coverage=lambda table: table["Coverage"] * 100),
         use_container_width=True,
         hide_index=True,
         column_config={
