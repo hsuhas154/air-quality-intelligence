@@ -438,8 +438,10 @@ def main() -> None:
     if args.test_per_city is not None:
         globals()["TEST_OBSERVATIONS_PER_CITY"] = args.test_per_city
     else:
-        # Size from the shortest horizon, which has the most evaluable rows,
-        # so one block size serves every horizon in the run.
+        # Size from the smallest evaluable row count across the horizons,
+        # which belongs to the longest horizon (2259 rows at 24h against 2411
+        # at 18h), so one block size serves every horizon in the run and
+        # none runs out of rows before its last fold.
         evaluable = min(
             len(data.dropna(subset=[AQI_COLUMN, TARGET_TEMPLATE.format(horizon=h)]))
             for h in args.horizons
