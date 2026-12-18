@@ -4,6 +4,7 @@ import httpx
 
 from air_quality_intelligence.ingestion.openaq import (
     MAX_PAGE_SIZE,
+    fetch_locations_near,
     fetch_sensor_measurements,
 )
 
@@ -117,3 +118,52 @@ def test_a_reading_without_a_timestamp_is_dropped(monkeypatch):
 
     assert len(df) == 3
     assert df["ts"].notna().all()
+
+
+def _locations(count):
+    return [{"id": 1000 + i, "name": f"Location {i}"} for i in range(count)]
+
+
+def test_the_location_search_returns_every_page(monkeypatch):
+    """Delhi has 101 locations in range; one request of 100 lost the last."""
+    data = _locations(101)
+
+    def pages(params):
+        limit, page = params["limit"], params["page"]
+        return data[(page - 1) * limit: page * limit]
+
+    _install(monkeypatch, pages)
+    found = fetch_locations_near(28.6, 77.2, limit=100)
+
+    assert len(found) == 101
+    assert {row["id"] for row in found} == {row["id"] for row in data}
+
+
+def test_a_location_on_two_pages_is_kept_once(monkeypatch):
+    data = _locations(150)
+
+    def pages(params):
+        limit, page = params["limit"], params["page"]
+        start = max(0, (page - 1) * limit - 10)
+        return data[start: start + limit]
+
+    _install(monkeypatch, pages)
+    found = fetch_locations_near(28.6, 77.2, limit=100)
+
+    assert len(found) == len({row["id"] for row in found}) == 150
+
+
+def test_the_location_search_asks_for_the_full_radius_and_page_size(monkeypatch):
+    calls = []
+
+    def pages(params):
+        calls.append(params)
+        return _locations(3)
+
+    _install(monkeypatch, pages)
+    fetch_locations_near(28.6, 77.2)
+
+    assert calls[0]["radius"] == 25000
+    assert calls[0]["limit"] == MAX_PAGE_SIZE
+    assert calls[0]["page"] == 1
+    assert len(calls) == 1

@@ -2,13 +2,14 @@ import argparse
 import os
 from datetime import UTC, datetime, timedelta
 
-import httpx
-
 from air_quality_intelligence.config.settings import settings
 from air_quality_intelligence.db.engine import get_engine
 from air_quality_intelligence.db.measurements import insert_measurements
 from air_quality_intelligence.db.stations import insert_station
-from air_quality_intelligence.ingestion.openaq import fetch_sensor_measurements
+from air_quality_intelligence.ingestion.openaq import (
+    fetch_locations_near,
+    fetch_sensor_measurements,
+)
 
 TARGET_CITIES = {
     "Delhi": (28.6139, 77.2090),
@@ -17,22 +18,9 @@ TARGET_CITIES = {
 
 
 def fetch_city_locations(city: str, latitude: float, longitude: float) -> list[dict]:
-    """Find OpenAQ locations near a target city."""
+    """Find every OpenAQ location within 25 km of a target city, all pages."""
 
-    headers = {"X-API-Key": settings.openaq_api_key}
-
-    with httpx.Client(timeout=30, headers=headers) as client:
-        response = client.get(
-            f"{settings.openaq_base_url}/locations",
-            params={
-                "coordinates": f"{latitude},{longitude}",
-                "radius": 25000,
-                "limit": 100,
-            },
-        )
-        response.raise_for_status()
-
-    return response.json().get("results", [])
+    return fetch_locations_near(latitude, longitude)
 
 
 DEFAULT_HISTORY_DAYS = int(os.environ.get("AQI_HISTORY_DAYS", "90"))

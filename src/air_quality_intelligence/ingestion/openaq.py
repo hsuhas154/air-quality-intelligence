@@ -114,6 +114,78 @@ def fetch_sensor_measurements(
     return pd.DataFrame.from_records(records)
 
 
+# OpenAQ caps the coordinate search radius at 25 km server-side.
+MAX_LOCATION_RADIUS_M = 25000
+
+
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=8),
+)
+def _fetch_location_page(
+    latitude: float,
+    longitude: float,
+    radius: int,
+    page: int,
+    limit: int,
+) -> list[dict]:
+    """Fetch one page of OpenAQ locations around a point."""
+
+    headers = {"X-API-Key": settings.openaq_api_key}
+
+    params = {
+        "coordinates": f"{latitude},{longitude}",
+        "radius": radius,
+        "limit": limit,
+        "page": page,
+    }
+
+    with httpx.Client(timeout=30, headers=headers) as client:
+        response = client.get(f"{settings.openaq_base_url}/locations", params=params)
+        response.raise_for_status()
+
+    return response.json().get("results", [])
+
+
+def fetch_locations_near(
+    latitude: float,
+    longitude: float,
+    radius: int = MAX_LOCATION_RADIUS_M,
+    limit: int = MAX_PAGE_SIZE,
+    max_pages: int = 100,
+) -> list[dict]:
+    """Every OpenAQ location within `radius` metres of a point.
+
+    The search used to make one request with a limit of 100 and no page
+    parameter, so anything past the hundredth result was never seen. In
+    December 2026 the 25 km search around Delhi returns 101 locations, so
+    that cap was cutting one off. This walks the pages the same way
+    fetch_sensor_measurements does, and drops a location that appears on two
+    pages.
+    """
+
+    if limit > MAX_PAGE_SIZE:
+        raise ValueError(f"OpenAQ allows at most {MAX_PAGE_SIZE} results per page.")
+
+    locations: list[dict] = []
+    seen: set[int] = set()
+
+    for page in range(1, max_pages + 1):
+        rows = _fetch_location_page(latitude, longitude, radius, page, limit)
+
+        for row in rows:
+            if row.get("id") in seen:
+                continue
+
+            seen.add(row.get("id"))
+            locations.append(row)
+
+        if len(rows) < limit:
+            break
+
+    return locations
+
+
 def fetch_recent_sensor_measurements(
     sensor_id: int,
     hours: int = 24,
