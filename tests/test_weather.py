@@ -1,10 +1,12 @@
 """Weather storage and the ingestion report, without a database or network."""
 
 import importlib.util
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from air_quality_intelligence.db.weather import insert_weather
 
@@ -74,3 +76,55 @@ def test_a_complete_frame_reports_nothing():
     frame = weather([27.0, 28.4])
     frame["blh"] = 900.0
     assert ingest.missing_weather_report(frame) == []
+
+
+TODAY = date(2026, 12, 18)
+
+
+def test_days_count_back_from_yesterday_as_before():
+    start, end = ingest.resolve_window(90, None, None, "forecast", today=TODAY)
+    assert end == date(2026, 12, 17)
+    assert (end - start).days + 1 == 90
+
+
+def test_fixed_dates_fetch_exactly_that_window():
+    """--days moves with the calendar; repairing a record must not."""
+    start, end = ingest.resolve_window(
+        90, date(2026, 6, 26), date(2026, 9, 23), "historical", today=TODAY
+    )
+    assert (start, end) == (date(2026, 6, 26), date(2026, 9, 23))
+
+
+def test_the_forecast_endpoint_is_refused_for_dates_it_cannot_serve():
+    with pytest.raises(ValueError, match="--source historical"):
+        ingest.resolve_window(
+            90, date(2026, 6, 26), date(2026, 9, 23), "forecast", today=TODAY
+        )
+
+
+@pytest.mark.parametrize(
+    "start, end",
+    [(date(2026, 6, 26), None), (None, date(2026, 9, 23)), (date(2026, 9, 23), date(2026, 6, 26))],
+)
+def test_an_incomplete_or_reversed_window_is_refused(start, end):
+    with pytest.raises(ValueError):
+        ingest.resolve_window(90, start, end, "historical", today=TODAY)
+
+
+def test_the_historical_source_reaches_the_fetch(monkeypatch):
+    calls = []
+
+    def fetch(**kwargs):
+        calls.append(kwargs)
+        return weather([27.0])
+
+    monkeypatch.setattr(ingest, "CITIES", {"Delhi": (28.6, 77.2)})
+    monkeypatch.setattr(ingest, "get_engine", lambda: None)
+    monkeypatch.setattr(ingest, "insert_weather", lambda engine, city, frame: len(frame))
+    monkeypatch.setattr(ingest, "fetch_hourly_weather", fetch)
+
+    ingest.main(start=date(2026, 6, 26), end=date(2026, 9, 23), source="historical")
+
+    assert calls[0]["base_url"] == ingest.HISTORICAL_FORECAST_URL
+    assert calls[0]["start_date"] == "2026-06-26"
+    assert calls[0]["end_date"] == "2026-09-23"

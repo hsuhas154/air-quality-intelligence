@@ -7,12 +7,15 @@ import pandas as pd
 from air_quality_intelligence.config.cities import CITIES
 from air_quality_intelligence.db.engine import get_engine
 from air_quality_intelligence.db.weather import WEATHER_COLUMNS, insert_weather
-from air_quality_intelligence.ingestion.open_meteo import fetch_hourly_weather
+from air_quality_intelligence.ingestion.open_meteo import (
+    HISTORICAL_FORECAST_URL,
+    fetch_hourly_weather,
+)
 
 DEFAULT_HISTORY_DAYS = int(os.environ.get("AQI_HISTORY_DAYS", "90"))
 
 # The Open-Meteo forecast endpoint serves roughly 92 days of past data.
-# Anything longer needs the archive endpoint, which this script does not use.
+# Older dates need --source historical.
 MAX_FORECAST_ENDPOINT_DAYS = 92
 
 
@@ -44,18 +47,55 @@ def missing_weather_report(weather: pd.DataFrame) -> list[str]:
     return lines
 
 
-def main(history_days: int = DEFAULT_HISTORY_DAYS) -> None:
-    if history_days > MAX_FORECAST_ENDPOINT_DAYS:
+def resolve_window(
+    history_days: int,
+    start: date | None,
+    end: date | None,
+    source: str,
+    today: date | None = None,
+) -> tuple[date, date]:
+    """The dates to fetch, and a refusal for windows the source cannot serve.
+
+    --days counts back from yesterday, so the same command run months apart
+    fetches two windows that may not overlap at all. A fixed --start and
+    --end is how an existing record is repaired without moving it.
+    """
+
+    today = today or date.today()
+
+    if (start is None) != (end is None):
+        raise ValueError("Give both --start and --end, or neither.")
+
+    if start is None:
+        end = today - timedelta(days=1)
+        start = end - timedelta(days=history_days - 1)
+
+    if start > end:
+        raise ValueError(f"--start {start} is after --end {end}.")
+
+    if source == "forecast" and (today - start).days > MAX_FORECAST_ENDPOINT_DAYS:
         raise ValueError(
             f"The Open-Meteo forecast endpoint serves about "
-            f"{MAX_FORECAST_ENDPOINT_DAYS} days of history; "
-            f"{history_days} was requested. Use the archive endpoint instead."
+            f"{MAX_FORECAST_ENDPOINT_DAYS} days of history, and {start} is "
+            f"{(today - start).days} days ago. Use --source historical."
         )
 
-    end_date = date.today() - timedelta(days=1)
-    start_date = end_date - timedelta(days=history_days - 1)
+    return start, end
 
-    print(f"Weather window: {start_date} -> {end_date} ({history_days} days)")
+
+def main(
+    history_days: int = DEFAULT_HISTORY_DAYS,
+    start: date | None = None,
+    end: date | None = None,
+    source: str = "forecast",
+) -> None:
+    start_date, end_date = resolve_window(history_days, start, end, source)
+    base_url = HISTORICAL_FORECAST_URL if source == "historical" else None
+
+    print(
+        f"Weather window: {start_date} -> {end_date} "
+        f"({(end_date - start_date).days + 1} days), source: {source}"
+    )
 
     engine = get_engine()
 
@@ -67,8 +107,11 @@ def main(history_days: int = DEFAULT_HISTORY_DAYS) -> None:
             longitude=longitude,
             start_date=start_date.isoformat(),
             end_date=end_date.isoformat(),
+            base_url=base_url,
         )
 
+        # insert_weather upserts, so every hour in the window is replaced by
+        # what this fetch returned, and hours outside it are left alone.
         inserted = insert_weather(engine, city, weather)
         print(f"  {inserted} rows processed")
 
@@ -82,6 +125,17 @@ if __name__ == "__main__":
         "--days",
         type=int,
         default=DEFAULT_HISTORY_DAYS,
-        help="Days of hourly weather history to request per city.",
+        help="Days of hourly weather history to request per city, ending "
+             "yesterday. Ignored when --start and --end are given.",
     )
-    main(parser.parse_args().days)
+    parser.add_argument("--start", type=date.fromisoformat, default=None,
+                        help="First day to fetch, YYYY-MM-DD. Use with --end.")
+    parser.add_argument("--end", type=date.fromisoformat, default=None,
+                        help="Last day to fetch, YYYY-MM-DD. Use with --start.")
+    parser.add_argument("--source", choices=("forecast", "historical"),
+                        default="forecast",
+                        help="forecast: the live endpoint, about 92 days back. "
+                             "historical: Open-Meteo's archive of past model "
+                             "runs, for older dates.")
+    args = parser.parse_args()
+    main(args.days, args.start, args.end, args.source)
