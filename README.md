@@ -318,9 +318,11 @@ mean while losing most hours, if its wins are larger.
   record is long enough to afford one.
 - The SARIMA order is chosen from three candidates. A wider search, or a
   seasonal term, might do better; `--seasonal` exists and has not been run.
-- The dashboard's figure code could not be executed where it was written
-  (no plotly available), so `tests/test_dashboard_charts.py` skips there and
-  runs on any machine that has it. Its data layer is fully tested either way.
+- The dashboard's figures are tested for structure, not appearance.
+  `tests/test_dashboard_charts.py` checks axes, legends, palette, line widths
+  and hover layers, and all 11 pass with plotly installed. Label collisions,
+  overflow and cramped layout are what those tests cannot see, and the layout
+  has not been reworked yet.
 - CPCB's own calculator has a transcription error in the O3 top band that
   would make the sub-index jump 65 points across one unit of ozone. This
   project uses the consistent form instead; see `docs/aqi-references.md`.

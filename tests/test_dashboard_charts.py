@@ -1,10 +1,10 @@
 """Structural checks on the figures.
 
-These skip where plotly is not installed. That is not a formality: the
-environment these were written in could not install plotly, so the figure
-code was never executed there and `pytest` on a machine that has it is its
-first run. The assertions are therefore about the things a reader cannot
-check by looking, and about the two mistakes that make a chart lie.
+These skip where plotly is not installed. They were written without plotly
+and first executed later, on a machine that had it; all of them passed. The
+assertions are about the things a reader cannot check by looking, and about
+the two mistakes that make a chart lie. They say nothing about whether the
+page looks right.
 """
 
 import numpy as np
