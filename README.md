@@ -199,7 +199,7 @@ cp .env.example .env
 # Add OPENAQ_API_KEY to .env
 
 docker compose up -d db
-psql "$DATABASE_URL" -f sql/schema.sql
+docker compose exec -T db psql -U aqi -d air_quality < sql/schema.sql
 ```
 
 Then, in order:
