@@ -52,6 +52,11 @@ def main(history_days: int = DEFAULT_HISTORY_DAYS) -> None:
     total_stations = 0
     total_measurements = 0
 
+    # Every sensor whose fetch failed after its retries, with the reason. A
+    # failed fetch used to be skipped without a word, so a partial outage
+    # left holes in the record that nothing at ingestion time pointed to.
+    failures: list[str] = []
+
     for city, (latitude, longitude) in TARGET_CITIES.items():
         print(f"\n=== {city} ===")
 
@@ -98,7 +103,11 @@ def main(history_days: int = DEFAULT_HISTORY_DAYS) -> None:
                         start=start,
                         end=end,
                     )
-                except Exception:
+                except Exception as exc:
+                    failures.append(
+                        f"  {city} | {location_name} | sensor {sensor_id} | "
+                        f"{pollutant}: {type(exc).__name__}: {exc}"
+                    )
                     continue
 
                 if measurements.empty:
@@ -121,6 +130,19 @@ def main(history_days: int = DEFAULT_HISTORY_DAYS) -> None:
     print("\n=== INGESTION COMPLETE ===")
     print(f"Stations processed: {total_stations}")
     print(f"Measurements inserted: {total_measurements}")
+    print(f"Sensor fetches failed: {len(failures)}")
+
+    if failures:
+        print()
+        print(
+            "  WARNING: these sensors returned nothing because their fetch "
+            "failed, not because they had no data. Their stations will have "
+            "holes for this window. Re-running ingestion fetches them again "
+            "and adds only the missing rows."
+        )
+
+        for line in failures:
+            print(line)
 
 
 if __name__ == "__main__":
