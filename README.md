@@ -108,7 +108,7 @@ Reproduce with `python scripts/evaluate_horizon_forecast.py --sarima` and
 | Streamlit dashboard | working, reads the committed outputs, no database needed |
 | SARIMA, walk-forward, on the same folds as the other models | working, `--sarima` |
 | Cities beyond Delhi and Bengaluru | not ingested |
-| One-hour evaluation scripts | retired to `results/retired_scripts/`; the one-hour horizon is 96 percent window overlap |
+| One-hour evaluation scripts and `analysis/forecast.py` | retired to `results/retired_scripts/`, with the reasons there; the one-hour horizon is 96 percent window overlap |
 
 ## Data
 
