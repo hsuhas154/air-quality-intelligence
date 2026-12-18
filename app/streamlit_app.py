@@ -31,7 +31,7 @@ st.set_page_config(
 )
 
 DARK = str(st.get_option("theme.base") or "light").lower() == "dark"
-CHART = {"use_container_width": True, "config": {"displayModeBar": False}}
+CHART = {"width": "stretch", "config": {"displayModeBar": False}}
 
 
 @st.cache_data(show_spinner=False)
@@ -98,7 +98,7 @@ if data.features is not None and not data.features.empty:
                     "n": "Paired observations",
                 }
             ).round(3),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -164,7 +164,7 @@ for title, frame in panels:
         # it is given followed by a percent sign, so the fraction has to be
         # turned into a percentage first: unconverted, 0.558 showed as 0.6%.
         .assign(**{"Win rate": lambda table: table["Win rate"] * 100}),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "MAE": st.column_config.NumberColumn(format="%.3f"),
@@ -206,7 +206,7 @@ if data.features is not None and not data.features.empty:
                 "days_with_aqi": "Days with an AQI",
             }
         ).assign(Coverage=lambda table: table["Coverage"] * 100),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "Coverage": st.column_config.NumberColumn(format="%.1f%%"),
