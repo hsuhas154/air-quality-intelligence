@@ -6,8 +6,12 @@ something to test rather than assume.
 
 Two findings, and the second one is the point of the project.
 
-**A four-parameter SARIMA beats a forty-five-feature Random Forest, and at 18
-hours it beats persistence too.** The Random Forest was given weather, lags,
+**A SARIMA with at most four coefficients beats a forty-five-feature Random
+Forest, and at 18 hours it beats persistence too.** AIC chose order (2,1,2) in 35 of
+its 40 cross-validation fits and (1,1,1) in the other five, all of them
+Bengaluru folds (`results/experiments/cv_embargo_run_2026-12-18.txt`). The
+seasonal term is off by default, so strictly it is an ARIMA fitted through
+statsmodels' SARIMAX. The Random Forest was given weather, lags,
 station counts and six pollutants. It lost to a univariate model that sees
 nothing but the AQI's own history, by 28 percent at 24 hours.
 
