@@ -101,7 +101,8 @@ Reproduce with `python scripts/evaluate_horizon_forecast.py --sarima` and
 | Strict CPCB temporal averaging, 24-hour and 8-hour | working |
 | Daily station AQI under the published minimum-data rules | working |
 | Hourly feature table with exact time-based lags and weather covariates | working |
-| EDA: diurnal and weekday profiles, correlations, station rankings | working |
+| EDA: city AQI summary, mean AQI by city and station-level AQI plots | working, `scripts/run_eda.py` |
+| EDA: diurnal and weekday profiles, correlations | helpers in `analysis/metrics.py`, not wired into any script |
 | Persistence, climatology and Random Forest evaluation with chronological CV | working |
 | Embargoed final holdout | working |
 | Streamlit dashboard | working, reads the committed outputs, no database needed |
