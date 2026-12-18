@@ -9,7 +9,7 @@ Two findings, and the second one is the point of the project.
 **A four-parameter SARIMA beats a forty-five-feature Random Forest, and at 18
 hours it beats persistence too.** The Random Forest was given weather, lags,
 station counts and six pollutants. It lost to a univariate model that sees
-nothing but the AQI's own history, by 25 percent at 24 hours.
+nothing but the AQI's own history, by 28 percent at 24 hours.
 
 **Most apparent wins in this project turned out to be artifacts, and finding
 that out is the work.** A 22 percent improvement came from folds covering 13
@@ -56,16 +56,16 @@ on the mean gain in MAE:
 | Model | Cross-validation, n=1340 | Embargoed holdout, n=451 |
 | --- | --- | --- |
 | SARIMA | +0.68 [-0.59, +2.08] | +1.31 [-0.14, +3.00] |
-| Random Forest | -4.79 [-8.81, -1.37] | -0.53 [-2.27, +3.54] |
-| Climatology | -19.54 [-25.65, -13.32] | -4.74 [-10.80, +3.30] |
+| Random Forest | -5.86 [-9.22, -3.04] | -0.53 [-2.27, +3.54] |
+| Climatology | -19.89 [-25.91, -13.70] | -4.74 [-10.80, +3.30] |
 
 18-hour horizon, cross-validation only:
 
 | Model | Mean gain in MAE | Win rate |
 | --- | --- | --- |
 | SARIMA | **+1.43 [+0.34, +2.83]** | 55.8% |
-| Random Forest | -2.39 [-4.35, -0.18] | 46.4% |
-| Climatology | -23.37 [-29.66, -17.11] | 17.2% |
+| Random Forest | -3.61 [-5.64, -1.47] | 43.6% |
+| Climatology | -23.54 [-29.99, -17.26] | 17.0% |
 
 What that supports, and what it does not:
 
@@ -235,8 +235,12 @@ The things that make the numbers trustworthy, and the reasons each is there:
 
 - **Chronological expanding-window folds**, never a random split, with
   assertions that no fold's training set reaches past its test set.
-- **An embargo** at each split boundary equal to the forecast horizon, so a
-  training row's target cannot fall inside the test period.
+- **An embargo** at each split boundary equal to the forecast horizon, in
+  every cross-validation fold and at the holdout, so a training row's target
+  cannot fall inside the test period. Cross-validation lacked it until
+  December 2026, while the holdout had it. Adding it made the Random Forest
+  about one MAE point worse, almost all of it in the first `horizon` hours of
+  each fold, the hours whose targets sat next to the leaked labels.
 - **A fold coverage guard.** An earlier run reported a 22 percent improvement
   from folds that between them covered 13 percent of the rows and none of the
   final month. The guard makes that failure loud instead of flattering.
@@ -250,8 +254,9 @@ The things that make the numbers trustworthy, and the reasons each is there:
 ### On benchmarking SARIMA
 
 `python scripts/evaluate_horizon_forecast.py --sarima` scores it beside
-persistence, climatology and the Random Forest, on the same folds, the same
-target and the same embargo. Three things make that comparison honest rather
+persistence, climatology and the Random Forest, on the same folds and the same
+target. The training embargo does not touch it: it is fitted on the AQI up to
+the cutoff, never on a target. Three things make that comparison honest rather
 than decorative:
 
 - **The series keeps its gaps.** The AQI has holes, including three days at
