@@ -189,3 +189,28 @@ def test_every_model_is_scored_against_the_same_persistence_baseline(monkeypatch
     persistence = summary[summary["model"] == "persistence"]
 
     assert (persistence["mae_gain_vs_persistence_pct"].abs() < 1e-9).all()
+
+
+def test_no_training_target_falls_inside_the_fold_it_is_scored_on(monkeypatch):
+    """The cross-validation embargo.
+
+    Without it the last `horizon` training rows before each cutoff carry
+    labels from after the cutoff, an hour or two from the first test targets.
+    The check is on what actually reaches the model, not on the helper.
+    """
+    fast_forest(monkeypatch)
+    install_stub(monkeypatch)
+    forecast.TEST_OBSERVATIONS_PER_CITY = 20
+    seen = []
+    real_build = forecast.build_matrices
+
+    def recording_build(train, test, features):
+        seen.append((train["hour"].max(), test["hour"].min()))
+        return real_build(train, test, features)
+
+    monkeypatch.setattr(forecast, "build_matrices", recording_build)
+    forecast.evaluate_horizon(synthetic(), HORIZON, sarima=False)
+
+    assert seen
+    for latest_training_hour, first_test_hour in seen:
+        assert latest_training_hour + pd.Timedelta(hours=HORIZON) < first_test_hour

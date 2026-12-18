@@ -210,6 +210,29 @@ def build_matrices(
     return X_train.fillna(medians), X_test.fillna(medians)
 
 
+def embargo_training_rows(
+    train: pd.DataFrame,
+    cutoff: pd.Timestamp,
+    horizon: int,
+) -> pd.DataFrame:
+    """Keep only training rows whose target was already observed at the cutoff.
+
+    A row at hour t carries its target at t + horizon. Requiring t to be at or
+    before the cutoff is not enough: a row in the last `horizon` hours before
+    the cutoff is labelled with an AQI from after it, inside the period the
+    fold then tests. The first test hours sit only an hour or two from those
+    labels, and a 24-hour rolling mean barely moves in an hour, so a model
+    trained on them has been shown answers it could not have had.
+
+    The rule is the one the final holdout applies at its boundary: a training
+    target must fall at or before the last hour the model is allowed to know.
+    """
+
+    horizon_delta = pd.Timedelta(hours=horizon)
+
+    return train[(train["hour"] <= cutoff) & (train["hour"] + horizon_delta <= cutoff)]
+
+
 def create_expanding_folds(
     data: pd.DataFrame,
     evaluable: pd.DataFrame,

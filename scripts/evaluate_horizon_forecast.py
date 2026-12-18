@@ -23,6 +23,7 @@ from air_quality_intelligence.analysis.horizon import (
     build_horizon_dataset,
     build_matrices,
     create_expanding_folds,
+    embargo_training_rows,
     model_feature_names,
 )
 from air_quality_intelligence.analysis.significance import (
@@ -283,9 +284,16 @@ def evaluate_horizon(
 
     features = model_feature_names(data)
     rows = []
+    embargoed = 0
 
     for fold_number, (cutoff, test) in enumerate(folds, start=1):
-        train = data[data["hour"] <= cutoff].dropna(subset=[AQI_COLUMN, target])
+        # The embargo applies to the models that learn from targets: the
+        # Random Forest and climatology. Persistence learns nothing, and
+        # SARIMA is fitted on the AQI up to the cutoff, never on a target, so
+        # neither can see past the cutoff in the first place.
+        candidates = data[data["hour"] <= cutoff].dropna(subset=[AQI_COLUMN, target])
+        train = embargo_training_rows(candidates, cutoff, horizon)
+        embargoed += len(candidates) - len(train)
 
         if len(train) < 40:
             continue
@@ -314,6 +322,11 @@ def evaluate_horizon(
 
     if not rows:
         return pd.DataFrame(), pd.DataFrame()
+
+    print(
+        f"  Embargo: {embargoed} training rows across all folds dropped because "
+        f"their {horizon}h target fell after the fold's cutoff"
+    )
 
     predictions = pd.concat(rows, ignore_index=True)
 

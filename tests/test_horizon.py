@@ -9,6 +9,7 @@ from air_quality_intelligence.analysis.horizon import (
     build_horizon_dataset,
     build_matrices,
     create_expanding_folds,
+    embargo_training_rows,
     model_feature_names,
 )
 
@@ -99,3 +100,20 @@ def test_imputation_uses_training_medians_only():
     X_train, X_test = build_matrices(train, test, features)
     assert X_test["pm25"].notna().all()
     assert X_test["pm25"].iloc[0] == pytest.approx(train["pm25"].median())
+
+
+def test_embargo_drops_rows_whose_target_falls_after_the_cutoff():
+    """A row at t is labelled with AQI(t + h). If that hour is after the
+    cutoff, the label comes from the period the fold is about to test."""
+    df = _frame(hours=100, cities=("Delhi",))
+    cutoff = df["hour"].iloc[60]
+    kept = embargo_training_rows(df, cutoff, horizon=24)
+    assert kept["hour"].max() == cutoff - pd.Timedelta(hours=24)
+    assert (kept["hour"] + pd.Timedelta(hours=24) <= cutoff).all()
+    assert len(kept) == 61 - 24
+
+
+def test_embargo_never_admits_a_row_after_the_cutoff():
+    df = _frame(hours=100, cities=("Delhi",))
+    cutoff = df["hour"].iloc[60]
+    assert embargo_training_rows(df, cutoff, horizon=0)["hour"].max() == cutoff
