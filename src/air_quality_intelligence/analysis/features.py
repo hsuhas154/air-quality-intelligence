@@ -1004,7 +1004,15 @@ def load_hourly_features(
                 f"{city}"
             )
 
-    # AQI must always be within the CPCB 0-500 range.
+    # The calculator is uncapped, as CPCB's own spreadsheet is, so an AQI
+    # above 500 is arithmetically valid: it means a city mean past the top
+    # published breakpoint. This table refuses one anyway, because the model
+    # target has only ever been built from values inside the published
+    # scale (the 91-day record peaks at 319), and whether the target should
+    # then carry the uncapped value or SubIndex.reported_value is a decision
+    # about the target itself. Changing the target invalidates every result
+    # measured against it, so it is made deliberately rather than by a
+    # winter run quietly passing through. A negative AQI is a bug outright.
     invalid_aqi = df[
         df["hourly_aqi"].notna()
         & (
@@ -1016,8 +1024,11 @@ def load_hourly_features(
     if not invalid_aqi.empty:
 
         raise ValueError(
-            "AQI values outside [0, 500] detected: "
-            f"{len(invalid_aqi)} rows"
+            "Hourly AQI outside [0, 500] in "
+            f"{len(invalid_aqi)} rows. Above 500 is valid arithmetic but "
+            "has never been part of the model target; decide whether the "
+            "target uses the uncapped value or the reported 500 before "
+            "relaxing this check."
         )
 
     return df
