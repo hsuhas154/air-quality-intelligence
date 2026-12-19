@@ -227,3 +227,23 @@ def test_category_lines_are_drawn_only_inside_the_plotted_range():
 def test_the_comparison_figure_leaves_room_for_the_persistence_label():
     frame = comparison_frame(comparisons(predictions(), "target_aqi_24h"))
     assert comparison_figure(frame).layout.margin.t >= 24
+
+
+def test_a_single_day_between_two_gaps_is_still_drawn():
+    """A line through one point draws nothing: 14 August vanished this way."""
+    days = pd.date_range("2026-08-11", periods=7, freq="D")
+    values = [90.0, 95.0, np.nan, 110.0, np.nan, 100.0, 105.0]
+    daily = pd.DataFrame({"city": "Delhi", "day": days, "aqi": values})
+    markers = [trace for trace in history_figure(daily).data if trace.mode == "markers"]
+
+    assert len(markers) == 1
+    assert list(markers[0].y) == [110.0], "only the lone day, not the connected ones"
+    assert [pd.Timestamp(day) for day in markers[0].x] == [days[3]]
+
+
+def test_every_interval_ends_inside_the_plot():
+    frame = comparison_frame(comparisons(predictions(), "target_aqi_24h"))
+    left, right = comparison_figure(frame).layout.xaxis.range
+
+    assert left < min(frame["ci_low"].min(), 0)
+    assert right > max(frame["ci_high"].max(), 0)

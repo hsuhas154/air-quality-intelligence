@@ -50,9 +50,9 @@ data = artifacts()
 st.title("Air Quality Intelligence")
 st.caption(
     "Forecasting the CPCB air quality index 18 and 24 hours ahead for Delhi and "
-    "Bengaluru, June to September 2026. Every number on this page is computed "
-    "from the committed run outputs by the same code the command-line "
-    "evaluation uses."
+    "Bengaluru, June to September 2026. Every result in the tiles, charts and "
+    "tables is computed from the committed run outputs by the same code the "
+    "command-line evaluation uses."
 )
 
 if data.missing:
@@ -71,7 +71,7 @@ headlines = headline_figures(data)
 
 if headlines:
     for column, headline in zip(st.columns(len(headlines)), headlines, strict=True):
-        with column, st.container(border=True):
+        with column, st.container(border=True, height="stretch"):
             st.metric(headline.label, headline.value)
             st.caption(headline.detail)
 
@@ -196,8 +196,9 @@ with data_tab:
     if data.features is not None and not data.features.empty:
         st.markdown(
             "Daily mean of the hourly city AQI. Gaps are days without a valid "
-            "AQI: the model's AQI needs all six pollutants and a full averaging "
-            "window, and the network did not always provide one."
+            "AQI, and a dot is a single day between two gaps. The model's AQI "
+            "needs all six pollutants and a full averaging window, and the "
+            "network did not always provide one."
         )
         st.plotly_chart(history_figure(daily_city_aqi(data.features), DARK), **CHART)
 
@@ -234,9 +235,10 @@ forward hour by hour.
 - **The holdout resolves almost nothing.** 451 observations is 19 blocks of
   24 hours. At that size not even climatology's 29 percent deficit clears
   the interval. That is a limit on the test, not a finding about the models.
-- **27 to 29 August has no AQI** in either city: an ingestion gap left no
-  station with three pollutants and sixteen hours each. The pipeline
-  published nothing, correctly, and the hole is not filled in.
+- **Some days have no AQI.** The largest hole is an ingestion gap on 27 to 29
+  August, when no station in either city met CPCB's minimum for a daily AQI.
+  The hourly city AQI used for forecasting is stricter, so it has further
+  gaps, all visible under The data. None of them is filled in.
 - **Peenya, Bengaluru reports NO2** at 10 to 23 times its city's median on
   four days, and 5 to 8 times on six more, while its other pollutants sit at
   ordinary levels. That analyser is not measuring NO2. It is reported by

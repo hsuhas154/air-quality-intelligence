@@ -125,7 +125,7 @@ def window_overlap_figure(table: pd.DataFrame, dark: bool = False) -> go.Figure:
         x=24,
         line={"width": 1, "color": palette["muted"], "dash": "dash"},
         annotation_text="24h: windows share nothing",
-        annotation_position="top right",
+        annotation_position="top",
         annotation_font={"color": palette["muted"], "size": 11},
     )
 
@@ -133,7 +133,12 @@ def window_overlap_figure(table: pd.DataFrame, dark: bool = False) -> go.Figure:
     figure.update_xaxes(title="Forecast horizon, hours")
     figure.update_yaxes(title="Fraction", range=[-0.05, 1.05], tickformat=".0%")
 
-    return _base(figure, palette, height=400)
+    figure = _base(figure, palette, height=420)
+
+    # The 24h label sits above the plot, clear of the gridlines.
+    figure.update_layout(margin={"l": 8, "r": 8, "t": 32, "b": 8})
+
+    return figure
 
 
 def comparison_figure(frame: pd.DataFrame, dark: bool = False) -> go.Figure:
@@ -202,7 +207,16 @@ def comparison_figure(frame: pd.DataFrame, dark: bool = False) -> go.Figure:
         annotation_font={"color": palette["muted"], "size": 11},
     )
 
-    figure.update_xaxes(title="Mean gain in MAE against persistence, AQI points")
+    # Padded so that an interval ends visibly inside the plot. Flush against
+    # the edge it reads as cut off, as if it went on further.
+    low = min(float(frame["ci_low"].min()), 0.0)
+    high = max(float(frame["ci_high"].max()), 0.0)
+    padding = 0.04 * (high - low)
+
+    figure.update_xaxes(
+        title="Mean gain in MAE against persistence, AQI points",
+        range=[low - padding, high + padding],
+    )
     figure.update_yaxes(title=None)
 
     figure = _base(figure, palette, height=90 + 56 * len(ordered))
@@ -235,6 +249,30 @@ def history_figure(daily: pd.DataFrame, dark: bool = False) -> go.Figure:
                 hovertemplate="%{x|%d %b}<br>AQI %{y:.0f}<extra>" + str(city) + "</extra>",
             )
         )
+
+        # A line needs two neighbouring points, so a day with a gap on both
+        # sides would draw nothing at all. Those days get a marker.
+        present = group["aqi"].notna()
+        isolated = group[
+            present
+            & ~present.shift(1, fill_value=False)
+            & ~present.shift(-1, fill_value=False)
+        ]
+
+        if not isolated.empty:
+            figure.add_trace(
+                go.Scatter(
+                    x=isolated["day"],
+                    y=isolated["aqi"],
+                    mode="markers",
+                    marker={
+                        "size": 8,
+                        "color": palette["series"][index % len(palette["series"])],
+                    },
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
+            )
 
     # CPCB category boundaries, as thin reference lines with the category
     # that begins there named in the right margin, outside the plot, where
