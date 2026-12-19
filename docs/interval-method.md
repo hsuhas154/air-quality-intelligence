@@ -108,3 +108,20 @@ Two things follow, and both belong beside every interval the project quotes:
 - D is better, not perfect: about 89 to 91 percent on cross-validation and 86
   to 87 on the holdout. Under weather regimes of 96 hours it drops to 78 to
   82. An interval that only just excludes zero is weak evidence.
+
+## What it did to the claims
+
+Run on the saved predictions after the choice above was committed. Gains over
+persistence in AQI points, SARIMA:
+
+| | Published | Method D |
+| --- | --- | --- |
+| Cross-validation, 18h | +1.43 [+0.34, +2.83] | +1.43 [-0.25, +3.11] |
+| Cross-validation, 24h | +0.68 [-0.59, +2.08] | +0.68 [-0.96, +2.31] |
+| Holdout, 24h | +1.31 [-0.14, +3.00] | +1.31 [-0.83, +3.45] |
+
+"SARIMA beats persistence at 18 hours" is withdrawn under the rule for
+claims. It does not hold overall, or in either city. "The Random Forest is
+worse than persistence" stands in cross-validation, and so does "SARIMA beats
+the Random Forest", which had not been given an interval before: +4.82
+[+2.46, +7.19] at 18 hours and +6.21 [+2.10, +10.33] at 24.

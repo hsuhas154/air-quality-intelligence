@@ -7,20 +7,24 @@ something to test rather than assume.
 Two findings, and the second one is the point of the project.
 
 **A SARIMA with at most four coefficients beats a forty-five-feature Random
-Forest, and at 18 hours it beats persistence too.** AIC chose order (2,1,2) in 35 of
-its 40 cross-validation fits and (1,1,1) in the other five, all of them
-Bengaluru folds (`results/experiments/cv_embargo_run_2026-12-18.txt`). The
-seasonal term is off by default, so strictly it is an ARIMA fitted through
-statsmodels' SARIMAX. The Random Forest was given weather, lags, station
-counts and six pollutants. It lost to a univariate model that sees nothing but
-the AQI's own history, by 27 percent at 24 hours.
+Forest, and neither is shown to beat persistence.** In cross-validation at 24
+hours SARIMA's error is 27 percent below the forest's, +6.21 AQI points
+[+2.10, +10.33]. The forest was given weather, lags, station counts and six
+pollutants, and is clearly worse than forecasting no change at all. SARIMA
+sees nothing but the AQI's own history. AIC chose order (2,1,2) in 35 of its
+40 fits and (1,1,1) in the other five, all of them Bengaluru folds
+(`results/experiments/cv_embargo_run_2026-12-18.txt`). The seasonal term is
+off by default, so strictly it is an ARIMA fitted through statsmodels'
+SARIMAX.
 
 **Most apparent wins in this project turned out to be artifacts, and finding
 that out is the work.** A 22 percent improvement came from folds covering 13
 percent of the record. A later run reported a mean absolute error of 2.6e54,
-because an unconstrained optimiser had found an explosive AR root. Both were
-caught by guardrails added after the fact, and both are documented here
-rather than quietly removed from the history.
+because an unconstrained optimiser had found an explosive AR root. And the
+claim that SARIMA beats persistence at 18 hours, published here until
+December 2026, rested on intervals that were too narrow; judged properly it
+is not resolved. All three are documented here rather than quietly removed
+from the history.
 
 ### Why persistence is hard to beat, and why it is not a straw man
 
@@ -29,22 +33,26 @@ the AQI h hours from now are built from windows sharing `(24-h)/24` of their
 observations. Persistence gets that for free, which is why beating it below
 24 hours proves nothing.
 
-| Horizon | Window overlap | Autocorrelation |
-| --- | --- | --- |
-| 1h | 96% | 0.999 |
-| 6h | 75% | 0.976 |
-| 12h | 50% | 0.924 |
-| 18h | 25% | 0.860 |
-| 24h | **0%** | **0.793** |
+| Horizon | Window overlap | Autocorrelation, Bengaluru | Autocorrelation, Delhi |
+| --- | --- | --- | --- |
+| 1h | 96% | 0.998 | 0.999 |
+| 6h | 75% | 0.974 | 0.964 |
+| 12h | 50% | 0.920 | 0.887 |
+| 18h | 25% | 0.845 | 0.792 |
+| 24h | **0%** | **0.760** | **0.693** |
 
-The second column is the arithmetic. The third is not. **At 24 hours the
-windows share nothing and the AQI is still correlated at 0.79**, and that
-residual is real atmospheric persistence: weather regimes outlast a day.
-Persistence at 24 hours is therefore a serious baseline rather than an
-artifact, which is what makes a model that beats it worth something and a
-model that loses to it worth reporting.
+The second column is the arithmetic. The others are not. **At 24 hours the
+windows share nothing and the AQI is still correlated at 0.69 to 0.76**,
+because air quality changes over days rather than hours. Persistence at 24
+hours is therefore a serious baseline rather than an artifact, which is what
+makes a model that beats it worth something and a model that loses to it
+worth reporting.
 
-This corrects an earlier claim. `analysis/horizon.py` used to document an
+Until December 2026 this table pooled the two cities and read 0.793 at 24
+hours, higher than either. Delhi's AQI sits well above Bengaluru's, and
+pooling two levels adds correlation that has nothing to do with time.
+
+A still earlier claim was worse. `analysis/horizon.py` used to document an
 autocorrelation of **-0.085** at 24 hours and conclude that the correlation
 was nothing but overlap. Those figures came from the 30-day dataset and from
 an AQI that was wrong in several ways at once, and they do not survive the
@@ -54,37 +62,46 @@ stale the same way.
 
 ## Results
 
-24-hour horizon, against persistence, with moving-block bootstrap intervals
-on the mean gain in MAE:
+Mean gain in MAE against persistence, in AQI points, with 95 percent
+intervals. Positive is better than persistence.
 
-| Model | Cross-validation, n=1340 | Embargoed holdout, n=451 |
-| --- | --- | --- |
-| SARIMA | +0.68 [-0.59, +2.08] | +1.31 [-0.14, +3.00] |
-| Random Forest | -5.54 [-8.47, -2.87] | -1.67 [-3.49, +2.51] |
-| Climatology | -19.89 [-25.91, -13.70] | -4.74 [-10.80, +3.30] |
+| Model | Cross-validation, 18h | Cross-validation, 24h | Embargoed holdout, 24h |
+| --- | --- | --- | --- |
+| SARIMA | +1.43 [-0.25, +3.11] | +0.68 [-0.96, +2.31] | +1.31 [-0.83, +3.45] |
+| Random Forest | **-3.39 [-5.49, -1.29]** | **-5.54 [-9.17, -1.91]** | -1.67 [-5.61, +2.27] |
+| Climatology | **-23.54 [-30.02, -17.06]** | **-19.89 [-26.72, -13.05]** | -4.74 [-17.50, +8.01] |
 
-18-hour horizon, cross-validation only:
+SARIMA within each city:
 
-| Model | Mean gain in MAE | Win rate |
-| --- | --- | --- |
-| SARIMA | **+1.43 [+0.34, +2.83]** | 55.8% |
-| Random Forest | -3.39 [-5.25, -1.21] | 44.2% |
-| Climatology | -23.54 [-29.99, -17.26] | 17.0% |
+| City | Cross-validation, 18h | Cross-validation, 24h | Embargoed holdout, 24h |
+| --- | --- | --- | --- |
+| Bengaluru | +0.12 [-0.11, +0.35] | -0.10 [-0.38, +0.18] | +0.21 [-0.57, +1.00] |
+| Delhi | +2.75 [-0.60, +6.09] | +1.45 [-1.77, +4.67] | +2.27 [-1.54, +6.07] |
 
-What that supports, and what it does not:
+SARIMA against the Random Forest:
 
-- **At 18 hours SARIMA beats persistence.** The interval excludes zero.
-- **At 24 hours it is not established.** Both point estimates are positive
-  and cross-validation and the holdout agree on the direction, but neither
-  interval excludes zero. The honest statement is "consistent with a gain,
-  not demonstrated".
-- **The Random Forest is worse than persistence**, clearly so in
-  cross-validation at both horizons.
-- **The holdout resolves almost nothing**, and that is a property of its
-  size rather than of the models. 451 observations is 19 blocks of 24 hours.
-  Climatology's 29 percent deficit does not clear the interval either, which
-  is why a non-significant result here is reported as "not resolved" with
-  its block count attached, never as "indistinguishable".
+| | Cross-validation, 18h | Cross-validation, 24h | Embargoed holdout, 24h |
+| --- | --- | --- | --- |
+| Gain | **+4.82 [+2.46, +7.19]** | **+6.21 [+2.10, +10.33]** | +2.98 [-1.07, +7.02] |
+
+Bold means the interval excludes zero. What that supports, and what it does
+not:
+
+- **SARIMA beats the Random Forest** in cross-validation at both horizons.
+- **The Random Forest is worse than persistence** in cross-validation at both
+  horizons.
+- **SARIMA is not shown to beat persistence**, at either horizon, in either
+  city. Every overall estimate is positive, which is consistent with a gain
+  and does not demonstrate one.
+- **Most of SARIMA's 18-hour gain is one event.** Two of the ten folds, 7 to
+  14 July around Delhi's dust storm, average +5.76. The other eight average
+  +0.35.
+- **The holdout resolves almost nothing**, and that is a property of its size
+  rather than of the models. Its 451 forecasts were made at 245 different
+  hours, about six independent blocks. Climatology's 29 percent deficit does
+  not clear the interval either, which is why a non-significant result here
+  is reported as "not resolved" with its block count attached, never as
+  "indistinguishable".
 
 Reproduce with `python scripts/evaluate_horizon_forecast.py --sarima` and
 `python scripts/evaluate_horizon_holdout.py --sarima`.
@@ -226,7 +243,8 @@ streamlit run app/streamlit_app.py
 
 That is deliberate. Requiring the database would mean requiring ninety days
 of ingestion first, and a dashboard nobody can start is not a dashboard. It
-shows the overlap finding, the model comparison with its intervals, the AQI
+shows the model comparison with its intervals, overall and per city, the gain
+in each fold, the overlap finding, the AQI
 history, and a section on what the data does not cover. Its numbers go
 through `analysis.significance`, the same code the command-line evaluation
 uses, so it cannot quietly disagree with the run that produced its inputs.
@@ -302,13 +320,20 @@ plausible number hides the divergence inside a respectable-looking error.
 ## Is a difference real?
 
 Every model is also reported against persistence as a paired comparison, with
-a **moving-block bootstrap** interval on the mean gain.
+a 95 percent interval on the mean gain, overall and within each city.
 
-The block matters. Consecutive hours of a 24-hour rolling mean share almost
-all their observations, so a run of good hours is one event rather than
-twenty-four independent successes. An interval that resamples single hours
-treats them as independent and comes out narrower than the data earns.
-Resampling 24-hour blocks keeps the dependence where it belongs.
+The interval resamples whole blocks of clock time, `horizon + 24` hours long,
+with both cities together. Two forecasts closer than that share some of the
+observations they are judged on, and one weather system can move both cities,
+so neither nearby hours nor a second city is independent evidence.
+
+That method was chosen by a rule written before it was run on any result,
+using simulated data where the true gain is zero. A 95 percent interval made
+the old way, from 24-hour blocks of rows, contained zero only 67 to 81
+percent of the time. The current one manages about 89, so it is still
+slightly too narrow and a narrow pass is weak evidence. The candidates, the
+rule and the table are in `docs/interval-method.md`, and
+`python scripts/check_interval_coverage.py` reproduces it.
 
 The win rate is printed alongside, because the two answer different
 questions: the interval says whether the average gain is real, the win rate
@@ -333,17 +358,15 @@ mean while losing most hours, if its wins are larger.
   `results/experiments/weather_before_backfill_2026-12-18.csv.gz`.
 - The raw-concentration results at 6 and 12 hours were produced on the earlier
   30-day dataset and have not been regenerated.
-- **SARIMA's 24-hour gain is unresolved, and the holdout cannot settle it.**
-  19 blocks is too few. Settling it needs more data, which on these endpoints
-  means waiting rather than re-querying, or a second holdout period once the
-  record is long enough to afford one.
+- **SARIMA's gain over persistence is unresolved, and the holdout cannot
+  settle it.** Six blocks is too few. Settling it needs more data, from other
+  cities or from forecasts made before the outcome is known.
 - The SARIMA order is chosen from three candidates. A wider search, or a
   seasonal term, might do better; `--seasonal` exists and has not been run.
 - The dashboard's figures are tested for structure, not appearance.
   `tests/test_dashboard_charts.py` checks axes, legends, palette, line widths
-  and hover layers, and all 11 pass with plotly installed. Label collisions,
-  overflow and cramped layout are what those tests cannot see, and the layout
-  has not been reworked yet.
+  and hover layers. The layout was last reviewed by eye in light mode, in
+  December 2026; dark mode has not been.
 - CPCB's own calculator has a transcription error in the O3 top band that
   would make the sub-index jump 65 points across one unit of ozone. This
   project uses the consistent form instead; see `docs/aqi-references.md`.
