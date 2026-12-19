@@ -81,6 +81,33 @@ def test_a_city_without_a_recent_aqi_is_recorded_as_missed():
     assert made.set_index("city")["note"].str.contains("last AQI|no AQI").all()
 
 
+def test_one_city_failing_costs_only_that_city_and_says_why(monkeypatch):
+    real = live.fit
+
+    def fit(training):
+        if len(training) < 24 * 15:
+            raise np.linalg.LinAlgError("singular matrix")
+        return real(training)
+
+    monkeypatch.setattr(live, "fit", fit)
+    hours = pd.concat([record(), record(days=10, cities=("Pune",))])
+    made = live.issue(hours, NONE_YET, ("Pune", "Delhi"), NOW).set_index("city")
+
+    assert made.loc["Delhi", "sarima"].notna().all()
+    assert made.loc["Pune", "sarima"].isna().all()
+    assert (made.loc["Pune", "note"] == "failed with LinAlgError: singular matrix").all()
+
+
+def test_a_horizon_without_a_forecast_still_has_a_row(monkeypatch):
+    """A row that is simply absent cannot be told from one that was removed."""
+    real = live.walk
+    monkeypatch.setattr(live, "walk", lambda *a: real(*a).query("horizon == 18"))
+    made = live.issue(record(), NONE_YET, ("Delhi",), NOW).set_index("horizon")
+
+    assert list(made.index) == [18, 24]
+    assert made.loc[18, "note"] == "" and "no usable" in made.loc[24, "note"]
+
+
 def test_an_aqi_above_500_is_forecast_and_not_refused():
     """A Delhi winter passes 500, and those are the days that matter."""
     made = live.issue(record(pm10=700.0), NONE_YET, ("Delhi",), NOW)

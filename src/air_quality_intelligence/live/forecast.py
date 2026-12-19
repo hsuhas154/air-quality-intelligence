@@ -79,11 +79,14 @@ def city_aqi(hours: pd.DataFrame) -> dict[str, pd.Series]:
     return {str(city): to_regular_hourly(group) for city, group in table.groupby("city")}
 
 
+NOT_USABLE = "the model gave no usable forecast"
+
+
 def _forecast_city(city: str, series: pd.Series | None, now: pd.Timestamp) -> list[dict]:
     """Both horizons for one city, or one row each saying why there is none."""
 
-    def without(note: str) -> list[dict]:
-        return [{"city": city, "horizon": horizon, "note": note} for horizon in HORIZONS]
+    def without(note: str, horizons: tuple[int, ...] = HORIZONS) -> list[dict]:
+        return [{"city": city, "horizon": horizon, "note": note} for horizon in horizons]
 
     series = None if series is None else series.loc[:now]
     origin = None if series is None else series.last_valid_index()
@@ -103,7 +106,7 @@ def _forecast_city(city: str, series: pd.Series | None, now: pd.Timestamp) -> li
     made = walk(fitted, training, origin - timedelta(hours=1), HORIZONS) if fitted else None
 
     if made is None or made.empty:
-        return without("the model gave no usable forecast")
+        return without(NOT_USABLE)
 
     rows = []
 
@@ -124,7 +127,19 @@ def _forecast_city(city: str, series: pd.Series | None, now: pd.Timestamp) -> li
             }
         )
 
-    return rows
+    given = {row["horizon"] for row in rows}
+
+    return rows + without(NOT_USABLE, tuple(h for h in HORIZONS if h not in given))
+
+
+def _forecast_or_reason(city: str, series: pd.Series | None, now: pd.Timestamp) -> list[dict]:
+    """One city's rows. Its failure is recorded, and is not the others' problem."""
+
+    try:
+        return _forecast_city(city, series, now)
+    except Exception as error:
+        note = " ".join(f"failed with {type(error).__name__}: {error}".split())[:200]
+        return [{"city": city, "horizon": horizon, "note": note} for horizon in HORIZONS]
 
 
 def issue(
@@ -140,7 +155,7 @@ def issue(
         row
         for city in cities
         if city not in already
-        for row in _forecast_city(city, series.get(city), moment)
+        for row in _forecast_or_reason(city, series.get(city), moment)
     ]
     table = pd.DataFrame(rows).reindex(columns=FORECAST_COLUMNS)
     table["issue_date"], table["issued_at"], table["method"] = today, moment.floor("s"), METHOD
