@@ -285,6 +285,7 @@ from air_quality_intelligence.dashboard.data import (  # noqa: E402
     fold_gains,
     headline_figures,
     plain_verdict,
+    primary_answer,
     result_panels,
 )
 
@@ -389,3 +390,26 @@ def test_hours_counts_each_hour_once_however_many_cities_share_it():
 def test_the_holdout_has_no_folds_to_show():
     panel = result_panels(Artifacts(holdout_predictions=predictions()))[0]
     assert fold_gains(panel).empty
+
+
+@pytest.mark.parametrize("gain, word", [(8.0, "Yes"), (-8.0, "No"), (0.0, "Not resolved")])
+def test_the_primary_question_is_answered_by_the_rule_written_first(gain, word):
+    """Yes and no each need the whole interval on one side of zero."""
+    noise = np.random.default_rng(1)
+    hours = pd.date_range(START, periods=600, freq="h")
+    frame = pd.DataFrame(
+        {
+            "city": "Mumbai",
+            "hour": hours,
+            "fold": 1,
+            "horizon": 18,
+            "target_aqi_18h": 100.0,
+            "persistence": 120.0,
+            "sarima": 120.0 - gain + noise.normal(0, 1, 600) * (4 if gain == 0 else 1),
+        }
+    )
+    assert primary_answer(Artifacts(forecast_predictions=frame)).word == word
+
+
+def test_there_is_no_answer_before_the_evaluation_is_run():
+    assert primary_answer(Artifacts()) is None

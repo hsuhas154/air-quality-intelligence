@@ -65,5 +65,5 @@ def test_the_page_leads_with_computed_headline_figures(page):
 
 def test_the_page_is_organised_into_tabs(page):
     assert [tab.label for tab in page.tabs] == [
-        "Results", "Why 24 hours", "The data", "Method and limits"
+        "Results", "Five unseen cities", "Why 24 hours", "The data", "Method and limits"
     ]

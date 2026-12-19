@@ -399,6 +399,48 @@ def city_comparison_table(panel: Panel) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)
 
 
+@dataclass(frozen=True)
+class Answer:
+    """The replication's primary question, answered by its own rule."""
+
+    word: str
+    detail: str
+
+
+def primary_answer(artifacts: Artifacts) -> Answer | None:
+    """Does SARIMA beat persistence at 18 hours in the unseen cities?
+
+    The rule was fixed in docs/replication.md before any forecast for them
+    existed: yes only if the whole interval is above zero, no only if it is
+    below, otherwise not resolved. None until the evaluation has been run.
+    """
+
+    panel = next(
+        (p for p in result_panels(artifacts) if p.title == "Cross-validation, 18h"), None
+    )
+
+    if panel is None:
+        return None
+
+    result = next((r for r in comparisons(panel.rows, panel.target) if r.model == "sarima"), None)
+
+    if result is None:
+        return None
+
+    if result.ci_low > 0:
+        word = "Yes"
+    elif result.ci_high < 0:
+        word = "No"
+    else:
+        word = "Not resolved"
+
+    return Answer(
+        word=word,
+        detail=f"SARIMA's mean gain is {result.mae_difference:+.2f} AQI points, 95% interval "
+        f"[{result.ci_low:+.2f}, {result.ci_high:+.2f}], from {result.effective_blocks} blocks.",
+    )
+
+
 def fold_gains(panel: Panel, model: str = "sarima") -> pd.DataFrame:
     """The model's mean gain over persistence in each fold and city.
 

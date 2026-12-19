@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from air_quality_intelligence.config.datasets import REPLICATION, STUDY
 from air_quality_intelligence.dashboard.charts import (
     comparison_figure,
     fold_gain_figure,
@@ -31,6 +32,7 @@ from air_quality_intelligence.dashboard.data import (
     fold_gains,
     headline_figures,
     load_artifacts,
+    primary_answer,
     result_panels,
     window_overlap_table,
 )
@@ -46,11 +48,12 @@ CHART = {"width": "stretch", "config": {"displayModeBar": False}}
 
 
 @st.cache_data(show_spinner=False)
-def artifacts():
-    return load_artifacts("outputs")
+def artifacts(directory: str):
+    return load_artifacts(directory)
 
 
-data = artifacts()
+data = artifacts(STUDY.output_dir)
+unseen = artifacts(REPLICATION.output_dir)
 
 st.title("Air Quality Intelligence")
 st.caption(
@@ -80,8 +83,8 @@ if headlines:
             st.metric(headline.label, headline.value)
             st.caption(headline.detail)
 
-results_tab, horizon_tab, data_tab, limits_tab = st.tabs(
-    ["Results", "Why 24 hours", "The data", "Method and limits"]
+results_tab, unseen_tab, horizon_tab, data_tab, limits_tab = st.tabs(
+    ["Results", "Five unseen cities", "Why 24 hours", "The data", "Method and limits"]
 )
 
 # ---------------------------------------------------------------------------
@@ -95,6 +98,66 @@ TABLE_FORMATS = {
         format="%.1f%%", help="Share of hours the model was closer than persistence"
     ),
 }
+
+
+
+def choose_panel(panels: dict, key: str):
+    """One selector above everything it changes."""
+
+    names = list(panels)
+    chosen = st.segmented_control(
+        "Evaluation", names, default=names[0], label_visibility="collapsed", key=key
+    )
+
+    return panels[chosen or names[0]]
+
+
+def show_comparison(panel, note: str) -> None:
+    """The gain of every model over persistence, as a chart and a table."""
+
+    frame = comparison_frame(comparisons(panel.rows, panel.target))
+    first = frame.iloc[0]
+
+    st.plotly_chart(comparison_figure(frame, DARK), **CHART, key=f"comparison {note} {panel.title}")
+    st.caption(
+        f"All models scored on the same {int(first['n']):,} forecasts, made at "
+        f"{panel.hours:,} different hours. Persistence MAE on them: "
+        f"{first['baseline_mae']:.2f} AQI points. {note}"
+    )
+    st.dataframe(
+        display_comparison_table(frame),
+        width="stretch",
+        hide_index=True,
+        column_config=TABLE_FORMATS,
+    )
+
+
+def show_cities(panel) -> None:
+    st.subheader("City by city")
+    st.dataframe(
+        city_comparison_table(panel),
+        width="stretch",
+        hide_index=True,
+        column_config=TABLE_FORMATS,
+    )
+
+
+def show_fold_table(folds) -> None:
+    shown = folds.assign(
+        start=folds["start"].dt.strftime("%d %b %Y"),
+        end=folds["end"].dt.strftime("%d %b %Y"),
+    ).rename(columns={"fold": "Fold", "start": "From", "end": "To", "overall": "Gain, all cities"})
+    st.dataframe(
+        shown,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            column: st.column_config.NumberColumn(format="%+.2f") for column in shown.columns[3:]
+        },
+    )
+
+
+FOLDS_NOTE = "Ten expanding-window folds, embargoed at each boundary."
 
 with results_tab:
     st.markdown(
@@ -111,35 +174,15 @@ with results_tab:
     panels = {panel.title: panel for panel in result_panels(data)}
 
     if panels:
-        names = list(panels)
-        chosen = st.segmented_control(
-            "Evaluation", names, default=names[0], label_visibility="collapsed"
-        ) or names[0]
-        panel = panels[chosen]
-        frame = comparison_frame(comparisons(panel.rows, panel.target))
-
-        st.plotly_chart(comparison_figure(frame, DARK), **CHART)
-
-        first = frame.iloc[0]
-        st.caption(
-            f"All models scored on the same {int(first['n']):,} forecasts, made at "
-            f"{panel.hours:,} different hours. Persistence MAE on them: "
-            f"{first['baseline_mae']:.2f} AQI points."
-            + (
-                " The holdout is the latest 20 percent of each city's record, "
-                "embargoed from training. It has been read three times: once in "
-                "September, and twice in December after the data repairs "
-                "described under Method and limits, with no model change."
-                if chosen.startswith("Holdout")
-                else " Ten expanding-window folds, embargoed at each boundary."
-            )
-        )
-
-        st.dataframe(
-            display_comparison_table(frame),
-            width="stretch",
-            hide_index=True,
-            column_config=TABLE_FORMATS,
+        panel = choose_panel(panels, "study")
+        show_comparison(
+            panel,
+            "The holdout is the latest 20 percent of each city's record, embargoed from "
+            "training. It has been read three times: once in September, and twice in "
+            "December after the data repairs described under Method and limits, with no "
+            "model change."
+            if panel.title.startswith("Holdout")
+            else FOLDS_NOTE,
         )
 
         st.info(
@@ -151,13 +194,7 @@ with results_tab:
             "persistence.**"
         )
 
-        st.subheader("City by city")
-        st.dataframe(
-            city_comparison_table(panel),
-            width="stretch",
-            hide_index=True,
-            column_config=TABLE_FORMATS,
-        )
+        show_cities(panel)
 
         folds = fold_gains(panel)
 
@@ -172,26 +209,45 @@ with results_tab:
             st.plotly_chart(fold_gain_figure(folds, DARK), **CHART)
 
             with st.expander("Table view"):
-                shown = folds.assign(
-                    start=folds["start"].dt.strftime("%d %b %Y"),
-                    end=folds["end"].dt.strftime("%d %b %Y"),
-                ).rename(
-                    columns={
-                        "fold": "Fold",
-                        "start": "From",
-                        "end": "To",
-                        "overall": "Gain, both cities",
-                    }
-                )
-                st.dataframe(
-                    shown,
-                    width="stretch",
-                    hide_index=True,
-                    column_config={
-                        column: st.column_config.NumberColumn(format="%+.2f")
-                        for column in shown.columns[3:]
-                    },
-                )
+                show_fold_table(folds)
+
+# ---------------------------------------------------------------------------
+# Five unseen cities
+# ---------------------------------------------------------------------------
+
+with unseen_tab:
+    st.markdown(
+        f"The same method, unchanged, on the same hours in cities whose results "
+        f"nobody had seen when it was fixed: {', '.join(REPLICATION.cities)}. "
+        "Which cities count, the question, and what counts as a yes were written "
+        "down in `docs/replication.md` before any forecast for them existed."
+    )
+
+    answer = primary_answer(unseen)
+
+    if answer is None:
+        st.info("This evaluation has not been run yet.")
+    else:
+        with st.container(border=True):
+            st.metric("Does SARIMA beat persistence at 18 hours here?", answer.word)
+            st.caption(answer.detail)
+
+        panel = choose_panel({p.title: p for p in result_panels(unseen)}, "unseen")
+        included = sorted(panel.rows["city"].unique())
+        left_out = [city for city in REPLICATION.cities if city not in included]
+        show_comparison(
+            panel,
+            FOLDS_NOTE
+            + (
+                f" Left out for having an AQI in under half the hours: {', '.join(left_out)}."
+                if left_out
+                else " Every city had an AQI in at least half the hours."
+            ),
+        )
+        show_cities(panel)
+
+        with st.expander("SARIMA's gain over persistence in each fold"):
+            show_fold_table(fold_gains(panel))
 
 # ---------------------------------------------------------------------------
 # Why 24 hours
