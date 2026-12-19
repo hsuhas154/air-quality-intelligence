@@ -1,0 +1,25 @@
+Range check, 19 December 2026. Command: python scripts/check_range_coverage.py
+First and only run before the choice, at commit 2160f89.
+
+Forecasts checked: 9,510. Share of outcomes inside an 80 percent range:
+             M      R  width_M  width_R
+horizon                                
+18       0.812  0.762   25.232   22.393
+24       0.805  0.755   31.670   29.059
+                       M      R  width_M  width_R
+city      horizon                                
+Bengaluru 18       0.688  0.735   11.436   12.398
+          24       0.678  0.719   13.799   15.079
+Chennai   18       0.827  0.799   33.240   31.897
+          24       0.830  0.785   40.430   40.227
+Delhi     18       0.864  0.744   75.506   62.268
+          24       0.845  0.728   97.953   85.455
+Hyderabad 18       0.792  0.740    7.719    6.601
+          24       0.773  0.741    9.119    8.402
+Kolkata   18       0.825  0.775   19.951   18.008
+          24       0.814  0.748   25.975   23.998
+Mumbai    18       0.870  0.780   11.391    9.258
+          24       0.835  0.764   14.104   11.708
+Pune      18       0.825  0.762   16.859   15.876
+          24       0.861  0.802   19.575   17.903
+Chosen by the rule above: M

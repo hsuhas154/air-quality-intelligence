@@ -21,8 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def page():
     import os
 
-    previous = os.getcwd()
+    from air_quality_intelligence.config.settings import settings
+
+    previous, source = os.getcwd(), settings.live_record
     os.chdir(ROOT)
+    # A directory that does not exist: no test may depend on the network.
+    settings.live_record = "no-such-record"
 
     try:
         app = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=120)
@@ -30,6 +34,7 @@ def page():
         yield app
     finally:
         os.chdir(previous)
+        settings.live_record = source
 
 
 def test_the_page_renders_without_an_exception(page):
@@ -73,5 +78,14 @@ def test_the_unseen_cities_answer_comes_with_where_it_holds(page):
 
 def test_the_page_is_organised_into_tabs(page):
     assert [tab.label for tab in page.tabs] == [
-        "Results", "Five unseen cities", "Why 24 hours", "The data", "Method and limits"
+        "Live forecast",
+        "Results",
+        "Five unseen cities",
+        "Why 24 hours",
+        "The data",
+        "Method and limits",
     ]
+
+
+def test_the_page_opens_before_the_first_live_forecast(page):
+    assert any("has not started yet" in box.value for box in page.info)

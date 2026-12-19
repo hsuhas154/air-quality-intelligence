@@ -160,10 +160,12 @@ def merge(stored: pd.DataFrame, fresh: pd.DataFrame, now: datetime) -> pd.DataFr
     which some requests failed cannot make it worse.
     """
 
-    both = pd.concat([stored.assign(_new=0), fresh.assign(_new=1)], ignore_index=True)
+    parts = [f.assign(_new=i) for i, f in enumerate((stored, fresh)) if not f.empty]
 
-    if both.empty:
+    if not parts:
         return pd.DataFrame(columns=CITY_HOUR_COLUMNS)
+
+    both = pd.concat(parts, ignore_index=True)
 
     both["hour"] = pd.to_datetime(both["hour"], utc=True)
     oldest = pd.Timestamp(now) - timedelta(days=HISTORY_DAYS)

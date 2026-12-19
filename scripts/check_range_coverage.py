@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
 
+import numpy as np
 import pandas as pd
-from scipy import stats
 
 from air_quality_intelligence.analysis.horizon import (
     AQI_COLUMN,
@@ -30,10 +30,41 @@ from air_quality_intelligence.analysis.horizon import (
 )
 from air_quality_intelligence.config.datasets import REPLICATION, STUDY
 from air_quality_intelligence.forecast.sarima import to_regular_hourly
-from air_quality_intelligence.live.ranges import RANGE_LEVEL, fit, recent_scale, walk
+from air_quality_intelligence.live.ranges import RANGE_LEVEL, RANGE_REACH, Fitted, fit, walk
 
 HORIZONS = (18, 24)
 ACCEPTABLE = (0.75, 0.85)
+
+# Recent origins the spread is checked on, and how many are needed to trust it.
+CALIBRATION_HOURS = 24 * 14
+MINIMUM_CALIBRATION = 48
+
+
+def recent_scale(fitted: Fitted, horizons: tuple[int, ...]) -> dict[int, float]:
+    """How many stated standard deviations hold RANGE_LEVEL of recent errors.
+
+    Measured inside the training data only. Falls back to the Gaussian value
+    where too few recent forecasts can be checked.
+    """
+
+    series = fitted.training
+    span = CALIBRATION_HOURS + max(horizons)
+
+    if len(series) <= span + 1:
+        return dict.fromkeys(horizons, RANGE_REACH)
+
+    made = walk(fitted, series, series.index[-span - 1], horizons)
+    scales = {}
+
+    for horizon in horizons:
+        rows = made[made["horizon"] == horizon]
+        outcome = series.reindex(rows["origin"] + pd.Timedelta(hours=horizon)).to_numpy()
+        errors = np.abs(outcome - rows["mean"].to_numpy()) / rows["spread"].to_numpy()
+        errors = errors[np.isfinite(errors)]
+        enough = errors.size >= MINIMUM_CALIBRATION
+        scales[horizon] = float(np.quantile(errors, RANGE_LEVEL)) if enough else RANGE_REACH
+
+    return scales
 
 
 def folds_of(path: str, per_city: int) -> list[tuple]:
@@ -61,9 +92,9 @@ def check(job: tuple) -> pd.DataFrame:
     outcome = series.reindex(rows["origin"] + pd.to_timedelta(rows["horizon"], unit="h"))
     rows = rows.assign(city=city, outcome=outcome.to_numpy()).dropna(subset=["outcome"])
     miss = (rows["outcome"] - rows["mean"]).abs() / rows["spread"]
-    rows["M"] = miss <= stats.norm.ppf(0.5 + RANGE_LEVEL / 2)
+    rows["M"] = miss <= RANGE_REACH
     rows["R"] = miss <= rows["horizon"].map(scales)
-    rows["width_M"] = 2 * rows["spread"] * stats.norm.ppf(0.5 + RANGE_LEVEL / 2)
+    rows["width_M"] = 2 * rows["spread"] * RANGE_REACH
     rows["width_R"] = 2 * rows["spread"] * rows["horizon"].map(scales)
 
     return rows

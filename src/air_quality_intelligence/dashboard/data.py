@@ -610,3 +610,22 @@ def display_coverage_table(summary: pd.DataFrame) -> pd.DataFrame:
             "Last hour": [stamp(value) for value in summary["last_hour"]],
         }
     )
+
+
+def load_live(source: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The live forecasts and outcomes, empty when there are none to read.
+
+    source is a directory or an address. The page has to open without a
+    network and before the first forecast, so a record that cannot be read is
+    simply absent.
+    """
+
+    frames = []
+
+    for name in ("forecasts.csv", "outcomes.csv"):
+        try:
+            frames.append(pd.read_csv(f"{source.rstrip('/')}/{name}"))
+        except (OSError, ValueError):
+            frames.append(pd.DataFrame())
+
+    return frames[0], frames[1]

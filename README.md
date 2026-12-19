@@ -148,6 +148,29 @@ How to read that yes:
   resolve and the forest to be worse than persistence. The gain resolved, and
   the forest did not.
 
+## The live forecast
+
+A backtest can always be suspected of having been fitted to its answers. So
+once a day a scheduled job forecasts the AQI 18 and 24 hours ahead in all seven
+cities, and commits the forecasts to the `live-record` branch before the
+outcome exists. A forecast is never changed, a missed day stays missed, and
+outcomes are taken once, two days later.
+
+Whether SARIMA beats persistence there is judged once, when 90 days have
+settled, by a rule written before the first forecast: `docs/live-forecast.md`.
+Until then the dashboard's running count is only that. Each forecast carries a
+likely range meant to hold 80 percent of outcomes; on 9,510 June to September
+forecasts it held 81 (`scripts/check_range_coverage.py`).
+
+To run a day by hand, into any directory:
+
+```bash
+python scripts/run_live_forecast.py --record /tmp/record
+```
+
+The first run reads 60 days of history, which takes an hour or two at OpenAQ's
+rate limit. Later ones read three days.
+
 ## What is built
 
 | Area | Status |
@@ -167,6 +190,7 @@ How to read that yes:
 | Streamlit dashboard | working, reads the committed outputs, no database needed |
 | SARIMA, walk-forward, on the same folds as the other models | working, `--sarima` |
 | Mumbai, Pune, Hyderabad, Chennai and Kolkata, same window and method | working, in a separate database, `--dataset replication` |
+| Daily live forecast for all seven cities, on GitHub Actions | `.github/workflows/live-forecast.yml`, record on the `live-record` branch |
 | One-hour evaluation scripts and `analysis/forecast.py` | retired to `results/retired_scripts/`, with the reasons there; the one-hour horizon is 96 percent window overlap |
 
 ## Data

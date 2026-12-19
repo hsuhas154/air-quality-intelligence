@@ -12,9 +12,11 @@ analysis.significance, the same code the command-line evaluation uses.
 
 from __future__ import annotations
 
+import pandas as pd
 import streamlit as st
 
 from air_quality_intelligence.config.datasets import REPLICATION, STUDY
+from air_quality_intelligence.config.settings import settings
 from air_quality_intelligence.dashboard.charts import (
     comparison_figure,
     fold_gain_figure,
@@ -32,10 +34,12 @@ from air_quality_intelligence.dashboard.data import (
     fold_gains,
     headline_figures,
     load_artifacts,
+    load_live,
     primary_answer,
     result_panels,
     window_overlap_table,
 )
+from air_quality_intelligence.live.forecast import HORIZONS, latest_table, scored, track_record
 
 st.set_page_config(
     page_title="Air Quality Intelligence",
@@ -50,6 +54,11 @@ CHART = {"width": "stretch", "config": {"displayModeBar": False}}
 @st.cache_data(show_spinner=False)
 def artifacts(directory: str):
     return load_artifacts(directory)
+
+
+@st.cache_data(show_spinner=False, ttl=1800)
+def live_record(source: str):
+    return load_live(source)
 
 
 data = artifacts(STUDY.output_dir)
@@ -84,9 +93,77 @@ if headlines:
             st.metric(headline.label, headline.value)
             st.caption(headline.detail)
 
-results_tab, unseen_tab, horizon_tab, data_tab, limits_tab = st.tabs(
-    ["Results", "Five unseen cities", "Why 24 hours", "The data", "Method and limits"]
+live_tab, results_tab, unseen_tab, horizon_tab, data_tab, limits_tab = st.tabs(
+    [
+        "Live forecast",
+        "Results",
+        "Five unseen cities",
+        "Why 24 hours",
+        "The data",
+        "Method and limits",
+    ]
 )
+
+# ---------------------------------------------------------------------------
+# Live forecast
+# ---------------------------------------------------------------------------
+
+with live_tab:
+    forecasts, outcomes = live_record(settings.live_record)
+
+    if forecasts.empty:
+        st.info(
+            "The daily forecast has not started yet, or its record cannot be "
+            "reached from here. Its rules are in `docs/live-forecast.md`."
+        )
+    else:
+        issued = pd.to_datetime(forecasts["issued_at"].iloc[-1], utc=True)
+        st.subheader(f"Issued {issued.tz_convert('Asia/Kolkata'):%d %B %Y, %H:%M} IST")
+        st.dataframe(latest_table(forecasts), width="stretch", hide_index=True)
+        st.caption(
+            "SARIMA's forecast, with the range meant to hold the outcome 80 percent "
+            "of the time. Hours count from the last measured AQI, usually two or "
+            "three hours before the forecast was issued."
+        )
+
+        st.subheader("How the forecasts have done")
+        history = scored(forecasts, outcomes)
+        records = {horizon: track_record(history, horizon) for horizon in HORIZONS}
+        rows = [
+            {
+                "Horizon": f"{horizon} hours",
+                "Days settled": record["days"],
+                "Forecasts": record["forecasts"],
+                "SARIMA MAE": record["sarima_mae"],
+                "Persistence MAE": record["persistence_mae"],
+                "Gain": record["gain"],
+                "95% interval": f"[{record['low']:+.2f}, {record['high']:+.2f}]"
+                if record["blocks"] >= 2
+                else "too few days",
+                "Inside the range": record["inside"] * 100,
+            }
+            for horizon, record in records.items()
+            if record
+        ]
+
+        if rows:
+            st.dataframe(
+                pd.DataFrame(rows),
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "SARIMA MAE": st.column_config.NumberColumn(format="%.2f"),
+                    "Persistence MAE": st.column_config.NumberColumn(format="%.2f"),
+                    "Gain": st.column_config.NumberColumn(format="%+.2f"),
+                    "Inside the range": st.column_config.NumberColumn(format="%.0f%%"),
+                },
+            )
+            st.caption(
+                "A running count, not a verdict. The question is judged once, when 90 "
+                "days have settled, by the rule in `docs/live-forecast.md`."
+            )
+        else:
+            st.info("No forecast has settled yet. The first do two days after their target hour.")
 
 # ---------------------------------------------------------------------------
 # Results

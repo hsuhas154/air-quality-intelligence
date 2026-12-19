@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     )
     openaq_api_key: str = ""
     openaq_base_url: str = "https://api.openaq.org/v3"
+    # Where the dashboard reads the live record: a directory or an address. The
+    # daily job commits it to the live-record branch, not to main.
+    live_record: str = (
+        "https://raw.githubusercontent.com/hsuhas154/air-quality-intelligence/live-record"
+    )
     open_meteo_base_url: str = "https://api.open-meteo.com/v1/forecast"
 
 
