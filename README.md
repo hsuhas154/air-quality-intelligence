@@ -438,6 +438,15 @@ mean while losing most hours, if its wins are larger.
     percent of Delhi's hours and 5 percent of Bengaluru's, always downward,
     but in 31 percent of station days. The evidence is in
     `results/experiments/openaq_unit_labels_2026-12-19.txt`.
+- **A day in the daily station AQI is a UTC day,** 05:30 to 05:30 in India. On
+  Indian calendar days 88 percent of station days would have a different AQI,
+  by 8.1 points on average and 5 in the median, while the city means barely
+  move: 113.9 instead of 114.6 in Delhi, 64.9 instead of 65.2 in Bengaluru.
+  Only the daily table under Data is affected. Every forecast uses the hourly
+  AQI, which has no day boundary.
+- The PM2.5 coverage gate takes a city's usual station count from the whole
+  window, which includes hours after the one being judged. Using only the past
+  would change the verdict in one hour of the study's 4,321.
 - The raw-concentration results at 6 and 12 hours were produced on the earlier
   30-day dataset and have not been regenerated.
 - **In the study's two cities SARIMA's gain over persistence is unresolved,
