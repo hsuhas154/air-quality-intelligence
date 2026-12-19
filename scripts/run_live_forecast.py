@@ -88,6 +88,33 @@ def extend(path: Path, columns: list[str], new: pd.DataFrame) -> pd.DataFrame:
     return read(path, columns)
 
 
+def refresh_sensors(known: pd.DataFrame, start: datetime, now: datetime) -> pd.DataFrame:
+    """Look for sensors again, forgetting none because a request failed.
+
+    The list is used for a week. A station whose sensors could not be listed
+    keeps the ones it had, and a search that fails altogether changes nothing,
+    so it is tried again the next day.
+    """
+
+    # A station that has been quiet for less than the life of the list is still
+    # asked, or it would be missing for up to a week after it came back.
+    since = min(start, now - timedelta(days=SENSORS_VALID_DAYS))
+
+    try:
+        found, failed = find_sensors(LIVE_CITIES, since, now)
+    except Exception as error:
+        if known.empty:
+            raise
+
+        print(f"Sensor search failed, using the list of {known['found_at'].max()}: {error}")
+        return known
+
+    kept = known[known["station_id"].isin(failed)]
+    print(f"Found {len(found)} sensors; {len(failed)} station lists failed, {len(kept)} kept.")
+
+    return append_only(kept, found.assign(found_at=pd.Timestamp(now)))
+
+
 def main(record: Path, now: datetime) -> int:
     if not settings.openaq_api_key:
         raise RuntimeError("OPENAQ_API_KEY is required.")
@@ -105,10 +132,8 @@ def main(record: Path, now: datetime) -> int:
     stale = sensors.empty or now - sensors["found_at"].max() > timedelta(days=SENSORS_VALID_DAYS)
 
     if stale:
-        sensors, missing = find_sensors(LIVE_CITIES, start, now)
-        sensors["found_at"] = now
+        sensors = refresh_sensors(sensors, start, now)
         sensors.to_csv(record / "sensors.csv", index=False)
-        print(f"Found {len(sensors)} sensors; {len(missing)} station lists failed.")
 
     print(f"Reading {len(sensors)} sensors from {start:%Y-%m-%d %H:%M} UTC.", flush=True)
     fresh, failed = collect(sensors, start, now, progress=lambda line: print(line, flush=True))

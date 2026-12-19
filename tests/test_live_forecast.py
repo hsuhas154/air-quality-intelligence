@@ -186,6 +186,30 @@ def test_four_days_of_the_job_from_an_empty_record(offline, tmp_path):
     assert 60 <= len(list((tmp_path / "city_hours").glob("*.csv"))) <= 62
 
 
+def test_a_failed_request_never_makes_the_job_forget_a_sensor(monkeypatch):
+    """The list lasts a week, so one bad minute would hide a station for seven days."""
+    week_ago = pd.Timestamp(NOW) - timedelta(days=8)
+    known = pd.DataFrame(
+        [("Delhi", 1, 10, "pm10"), ("Delhi", 2, 20, "pm10"), ("Pune", 3, 30, "pm10")],
+        columns=SENSOR_COLUMNS,
+    ).assign(found_at=week_ago)
+    found = pd.DataFrame([("Delhi", 1, 11, "pm10")], columns=SENSOR_COLUMNS)
+
+    # Station 2's list failed. Station 3 answered, and has no live sensor now.
+    monkeypatch.setattr(job, "find_sensors", lambda *_: (found, {2: "HTTPStatusError: 500"}))
+    after = job.refresh_sensors(known, NOW - timedelta(days=3), NOW)
+    assert sorted(after["sensor_id"]) == [11, 20]
+    assert after["found_at"].max() == pd.Timestamp(NOW)
+
+    def unreachable(*_):
+        raise ConnectionError("no route")
+
+    monkeypatch.setattr(job, "find_sensors", unreachable)
+    pd.testing.assert_frame_equal(job.refresh_sensors(known, NOW, NOW), known)
+    with pytest.raises(ConnectionError):
+        job.refresh_sensors(known.iloc[:0], NOW, NOW)
+
+
 def test_a_reader_sees_whole_numbers_and_why_a_city_is_missing():
     made = live.issue(record(pm10=700.0), NONE_YET, ("Delhi", "Pune"), NOW)
     table = live.latest_table(made).set_index("City")
