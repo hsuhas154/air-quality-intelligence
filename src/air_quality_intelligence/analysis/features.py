@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 
 from air_quality_intelligence.analysis.aqi import calculate_aqi
 from air_quality_intelligence.analysis.temporal import (
     calculate_strict_averages,
 )
+from air_quality_intelligence.config.datasets import STUDY, Dataset
 from air_quality_intelligence.transform.units import (
     UnitConversionError,
     normalize_concentration,
@@ -602,9 +603,15 @@ def _build_temporal_aqi_table(
 
 def load_hourly_features(
     engine: Engine,
+    dataset: Dataset = STUDY,
 ) -> pd.DataFrame:
     """
     Build the city-level hourly forecasting feature table.
+
+    Only the dataset's own cities and hours are read. Without that bound, any
+    later ingestion into the same database would change published numbers,
+    partly by adding rows and partly by moving the coverage gate, which is
+    derived from the median station count over everything loaded.
 
     Air-quality processing:
 
@@ -632,7 +639,9 @@ def load_hourly_features(
         JOIN stations s
             ON s.station_id = m.station_id
         WHERE
-            s.city IN ('Delhi', 'Bengaluru')
+            s.city IN :cities
+            AND m.ts >= :start
+            AND m.ts < :end
             AND m.pollutant IN (
                 'pm25',
                 'pm10',
@@ -646,7 +655,7 @@ def load_hourly_features(
             hour,
             m.pollutant
         """
-    )
+    ).bindparams(bindparam("cities", expanding=True))
 
     weather_query = text(
         """
@@ -659,12 +668,15 @@ def load_hourly_features(
             wind_dir,
             blh
         FROM weather
-        WHERE city IN ('Delhi', 'Bengaluru')
+        WHERE
+            city IN :cities
+            AND ts >= :start
+            AND ts < :end
         ORDER BY
             city,
             hour
         """
-    )
+    ).bindparams(bindparam("cities", expanding=True))
 
     total_station_query = text(
         """
@@ -676,7 +688,9 @@ def load_hourly_features(
         JOIN stations s
             ON s.station_id = m.station_id
         WHERE
-            s.city IN ('Delhi', 'Bengaluru')
+            s.city IN :cities
+            AND m.ts >= :start
+            AND m.ts < :end
             AND m.pollutant IN (
                 'pm25',
                 'pm10',
@@ -689,23 +703,32 @@ def load_hourly_features(
             s.city,
             DATE_TRUNC('hour', m.ts)
         """
-    )
+    ).bindparams(bindparam("cities", expanding=True))
+
+    bounds = {
+        "cities": list(dataset.cities),
+        "start": dataset.start,
+        "end": dataset.end,
+    }
 
     with engine.connect() as connection:
 
         measurements = pd.read_sql(
             measurement_query,
             connection,
+            params=bounds,
         )
 
         weather = pd.read_sql(
             weather_query,
             connection,
+            params=bounds,
         )
 
         total_station_counts = pd.read_sql(
             total_station_query,
             connection,
+            params=bounds,
         )
 
     if measurements.empty:

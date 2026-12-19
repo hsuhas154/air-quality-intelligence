@@ -4,9 +4,9 @@ from sqlalchemy.engine import Engine
 from air_quality_intelligence.config.settings import settings
 
 
-def get_engine() -> Engine:
-    """Create and return the SQLAlchemy database engine."""
+def get_engine(database_url: str | None = None) -> Engine:
+    """Create and return the SQLAlchemy engine, for the study by default."""
     return create_engine(
-        settings.database_url,
+        database_url or settings.database_url,
         pool_pre_ping=True,
     )
