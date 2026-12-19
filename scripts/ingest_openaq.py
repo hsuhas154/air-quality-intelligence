@@ -10,9 +10,7 @@ again: sensors already stored are skipped.
 import argparse
 import sys
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import httpx
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
@@ -22,16 +20,11 @@ from air_quality_intelligence.db.engine import get_engine
 from air_quality_intelligence.db.measurements import insert_measurements
 from air_quality_intelligence.db.stations import insert_station
 from air_quality_intelligence.ingestion.openaq import (
-    POLLUTANTS,
-    fetch_active_sensors,
-    fetch_location,
     fetch_locations_near,
     fetch_sensor_measurements,
+    run_all,
+    sensors_of,
 )
-
-# Enough to use the sixty requests a minute OpenAQ allows when pages are slow to
-# come back. They share one clock, so they never exceed it.
-WORKERS = 15
 
 
 def stored_feeds(engine: Engine) -> set[tuple[int, str]]:
@@ -78,56 +71,6 @@ def register_stations(engine: Engine, dataset: Dataset) -> list[tuple[str, dict]
     return stations
 
 
-def sensors_of(location_id: int, dataset: Dataset) -> list[dict]:
-    """The station's sensors that could hold readings from the window.
-
-    One station's sensor list fails on OpenAQ's side every time, while its own
-    record lists the same sensors without saying when they were alive. Those
-    are then all asked, and a retired one simply returns nothing.
-    """
-
-    try:
-        return fetch_active_sensors(location_id, dataset.start, dataset.end)
-    except httpx.HTTPStatusError:
-        return [
-            sensor
-            for sensor in fetch_location(location_id).get("sensors", [])
-            if (sensor.get("parameter") or {}).get("name") in POLLUTANTS
-        ]
-
-
-def run_all(tasks: dict, worker, on_result) -> dict:
-    """Run worker(task) for every task, then retry the failures once.
-
-    A server error often clears within minutes, by which time the first pass
-    has finished. Returns what still failed, with the reason.
-    """
-
-    failed: dict = {}
-
-    for _ in range(2):
-        pending, failed = (failed or tasks), {}
-
-        with ThreadPoolExecutor(WORKERS) as pool:
-            futures = {pool.submit(worker, task): task for task in pending}
-
-            for future in as_completed(futures):
-                task = futures[future]
-
-                try:
-                    result = future.result()
-                except Exception as error:
-                    failed[task] = f"{type(error).__name__}: {error}"
-                    continue
-
-                on_result(task, result)
-
-        if not failed:
-            break
-
-    return failed
-
-
 def main(dataset: Dataset) -> int:
     """Download everything missing. Returns how many fetches failed for good."""
 
@@ -158,7 +101,7 @@ def main(dataset: Dataset) -> int:
         f"sensor list of station {task}": reason
         for task, reason in run_all(
             dict.fromkeys(names),
-            lambda location_id: sensors_of(location_id, dataset),
+            lambda location_id: sensors_of(location_id, dataset.start, dataset.end),
             keep,
         ).items()
     }

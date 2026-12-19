@@ -62,3 +62,6 @@ REPLICATION = Dataset(
 )
 
 DATASETS = {dataset.name: dataset for dataset in (STUDY, REPLICATION)}
+
+# The cities of the daily forecast: every city evaluated so far, and no more.
+LIVE_CITIES = STUDY.cities + REPLICATION.cities

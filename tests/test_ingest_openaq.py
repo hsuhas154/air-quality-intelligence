@@ -54,7 +54,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(ingest, "insert_station", lambda **kwargs: None)
     monkeypatch.setattr(ingest, "insert_measurements", insert)
     monkeypatch.setattr(ingest, "fetch_locations_near", locations)
-    monkeypatch.setattr(ingest, "fetch_active_sensors", sensors)
+    monkeypatch.setattr(ingest, "sensors_of", sensors)
     monkeypatch.setattr(ingest, "fetch_sensor_measurements", measurements)
     return state
 
@@ -94,24 +94,3 @@ def test_the_stored_study_cannot_be_added_to(offline):
     with pytest.raises(RuntimeError, match="frozen"):
         ingest.main(STUDY)
     assert not offline["inserted"]
-
-
-def test_a_station_whose_sensor_list_fails_is_read_from_its_own_record(offline, monkeypatch):
-    def broken(location_id, start, end):
-        request = ingest.httpx.Request("GET", "https://example.test")
-        response = ingest.httpx.Response(500, request=request)
-        raise ingest.httpx.HTTPStatusError("500", request=request, response=response)
-
-    monkeypatch.setattr(ingest, "fetch_active_sensors", broken)
-    monkeypatch.setattr(
-        ingest,
-        "fetch_location",
-        lambda location_id: {
-            "sensors": [
-                {"id": location_id * 10, "parameter": {"name": "pm10"}},
-                {"id": location_id * 10 + 1, "parameter": {"name": "temperature"}},
-            ]
-        },
-    )
-    assert ingest.main(REPLICATION) == 0
-    assert len(offline["inserted"]) == len(REPLICATION.cities)

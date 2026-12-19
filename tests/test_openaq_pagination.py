@@ -279,3 +279,25 @@ def test_a_long_window_is_read_in_short_chunks_with_nothing_lost_or_doubled(monk
     assert len(df) == df["ts"].nunique() == len(data)
     assert max(params["page"] for params in asked) == 1
     assert len(asked) == 4
+
+
+def test_a_station_whose_sensor_list_fails_is_read_from_its_own_record(monkeypatch):
+    def broken(location_id, start, end):
+        request = httpx.Request("GET", "https://example.test")
+        raise httpx.HTTPStatusError(
+            "500", request=request, response=httpx.Response(500, request=request)
+        )
+
+    monkeypatch.setattr(openaq, "fetch_active_sensors", broken)
+    monkeypatch.setattr(
+        openaq,
+        "fetch_location",
+        lambda location_id: {
+            "sensors": [
+                {"id": 10, "parameter": {"name": "pm10"}},
+                {"id": 11, "parameter": {"name": "temperature"}},
+            ]
+        },
+    )
+    window = datetime(2026, 7, 1, tzinfo=UTC), datetime(2026, 7, 2, tzinfo=UTC)
+    assert [sensor["id"] for sensor in openaq.sensors_of(1, *window)] == [10]

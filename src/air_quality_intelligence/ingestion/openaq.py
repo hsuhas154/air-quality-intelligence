@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -24,6 +25,10 @@ TRANSIENT_CODES = frozenset({408, 425})
 # request began failing from its fourth page on. At a reading every quarter of
 # an hour ten days fit on the first page.
 CHUNK_DAYS = 10
+
+# Enough to use the sixty requests a minute OpenAQ allows when pages are slow to
+# come back. They share one clock, so they never exceed it.
+WORKERS = 15
 
 # OpenAQ allows 60 requests a minute and says in each response how many are
 # left. Every thread waits on the same clock, so running several at once never
@@ -296,3 +301,53 @@ def fetch_location(location_id: int) -> dict:
         raise ValueError(f"OpenAQ location {location_id} was not found.")
 
     return results[0]
+
+
+def sensors_of(location_id: int, start: datetime, end: datetime) -> list[dict]:
+    """The station's sensors that could hold readings from the window.
+
+    One station's sensor list fails on OpenAQ's side every time, while its own
+    record lists the same sensors without saying when they were alive. Those
+    are then all asked, and a retired one simply returns nothing.
+    """
+
+    try:
+        return fetch_active_sensors(location_id, start, end)
+    except httpx.HTTPStatusError:
+        return [
+            sensor
+            for sensor in fetch_location(location_id).get("sensors", [])
+            if (sensor.get("parameter") or {}).get("name") in POLLUTANTS
+        ]
+
+
+def run_all(tasks: dict, worker, on_result) -> dict:
+    """Run worker(task) for every task, then retry the failures once.
+
+    A server error often clears within minutes, by which time the first pass
+    has finished. Returns what still failed, with the reason.
+    """
+
+    failed: dict = {}
+
+    for _ in range(2):
+        pending, failed = (failed or tasks), {}
+
+        with ThreadPoolExecutor(WORKERS) as pool:
+            futures = {pool.submit(worker, task): task for task in pending}
+
+            for future in as_completed(futures):
+                task = futures[future]
+
+                try:
+                    result = future.result()
+                except Exception as error:
+                    failed[task] = f"{type(error).__name__}: {error}"
+                    continue
+
+                on_result(task, result)
+
+        if not failed:
+            break
+
+    return failed
