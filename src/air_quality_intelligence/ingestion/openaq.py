@@ -15,6 +15,16 @@ POLLUTANTS = frozenset({"pm25", "pm10", "no2", "so2", "o3", "co"})
 # A request that fails on the server or in transit is tried this many times.
 MAX_ATTEMPTS = 5
 
+# Client-error codes that mean "try again" rather than "this is wrong". OpenAQ
+# answers 408 when its own query runs too long.
+TRANSIENT_CODES = frozenset({408, 425})
+
+# A sensor is read this many days at a time. The further into a result a page
+# lies, the longer OpenAQ takes to reach it, until it times out: a 90-day
+# request began failing from its fourth page on. At a reading every quarter of
+# an hour ten days fit on the first page.
+CHUNK_DAYS = 10
+
 # OpenAQ allows 60 requests a minute and says in each response how many are
 # left. Every thread waits on the same clock, so running several at once never
 # turns into a burst of refusals.
@@ -67,11 +77,13 @@ def _get_results(path: str, params: dict | None = None) -> list[dict]:
             return response.json().get("results", [])
         except httpx.HTTPError as error:
             attempt += 1
-            client_error = (
-                isinstance(error, httpx.HTTPStatusError) and error.response.status_code < 500
+            permanent = (
+                isinstance(error, httpx.HTTPStatusError)
+                and error.response.status_code < 500
+                and error.response.status_code not in TRANSIENT_CODES
             )
 
-            if client_error or attempt >= MAX_ATTEMPTS:
+            if permanent or attempt >= MAX_ATTEMPTS:
                 raise
 
             time.sleep(2**attempt)
@@ -121,49 +133,55 @@ def fetch_sensor_measurements(
 
     records: list[dict] = []
     seen: set[str] = set()
+    chunk_start = start
 
-    for page in range(1, max_pages + 1):
-        rows = _fetch_measurement_page(
-            sensor_id=sensor_id,
-            start=start,
-            end=end,
-            page=page,
-            limit=limit,
-        )
+    while chunk_start < end:
+        chunk_end = min(chunk_start + timedelta(days=CHUNK_DAYS), end)
 
-        for row in rows:
-            period = row.get("period") or {}
-            datetime_from = period.get("datetimeFrom") or {}
-            timestamp = datetime_from.get("utc")
-
-            # A reading with no timestamp cannot be placed in time, and
-            # measurements.ts is NOT NULL, so storing it would abort the whole
-            # insert for this sensor. It is not a measurement, so it is dropped
-            # here, at the boundary.
-            if not timestamp:
-                continue
-
-            # The same observation must never be counted twice if the
-            # provider returns overlapping pages.
-            if timestamp in seen:
-                continue
-
-            seen.add(timestamp)
-
-            records.append(
-                {
-                    "sensor_id": sensor_id,
-                    "ts": timestamp,
-                    "pollutant": row.get("parameter", {}).get("name"),
-                    "value": row.get("value"),
-                    "unit": row.get("parameter", {}).get("units", ""),
-                    "source": "openaq",
-                }
+        for page in range(1, max_pages + 1):
+            rows = _fetch_measurement_page(
+                sensor_id=sensor_id,
+                start=chunk_start,
+                end=chunk_end,
+                page=page,
+                limit=limit,
             )
 
-        # A short page means the window is exhausted.
-        if len(rows) < limit:
-            break
+            for row in rows:
+                period = row.get("period") or {}
+                datetime_from = period.get("datetimeFrom") or {}
+                timestamp = datetime_from.get("utc")
+
+                # A reading with no timestamp cannot be placed in time, and
+                # measurements.ts is NOT NULL, so storing it would abort the
+                # whole insert for this sensor. It is not a measurement, so it
+                # is dropped here, at the boundary.
+                if not timestamp:
+                    continue
+
+                # The same observation must never be counted twice, whether
+                # pages overlap or a reading falls on the edge of two chunks.
+                if timestamp in seen:
+                    continue
+
+                seen.add(timestamp)
+
+                records.append(
+                    {
+                        "sensor_id": sensor_id,
+                        "ts": timestamp,
+                        "pollutant": row.get("parameter", {}).get("name"),
+                        "value": row.get("value"),
+                        "unit": row.get("parameter", {}).get("units", ""),
+                        "source": "openaq",
+                    }
+                )
+
+            # A short page means this chunk is exhausted.
+            if len(rows) < limit:
+                break
+
+        chunk_start = chunk_end
 
     return pd.DataFrame.from_records(records)
 

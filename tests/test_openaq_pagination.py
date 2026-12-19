@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pandas as pd
 import pytest
 
 from air_quality_intelligence.ingestion import openaq
@@ -248,3 +249,33 @@ def test_only_sensors_alive_in_the_window_are_asked_for(monkeypatch):
         1, datetime(2026, 6, 26, tzinfo=UTC), datetime(2026, 9, 24, tzinfo=UTC)
     )
     assert [s["id"] for s in found] == [1]
+
+
+def test_a_server_timeout_is_retried(monkeypatch):
+    """OpenAQ answers 408 when its own query runs too long. Treating every
+    code below 500 as final lost 53 sensors in one download."""
+    _, queue = _serve(monkeypatch, [(408, {}, []), (200, {}, [{"id": 1}])])
+    assert openaq._get_results("/locations") == [{"id": 1}]
+    assert not queue
+
+
+def test_a_long_window_is_read_in_short_chunks_with_nothing_lost_or_doubled(monkeypatch):
+    """Deep pages time out, so no request may reach far into a result."""
+    start = datetime(2026, 7, 1, tzinfo=UTC)
+    end = start + timedelta(days=34)
+    data = _observations(34 * 96)
+    asked = []
+
+    def pages(params):
+        asked.append(params)
+        low, high = (pd.Timestamp(params[k]) for k in ("datetime_from", "datetime_to"))
+        rows = [r for r in data if low <= pd.Timestamp(r["period"]["datetimeFrom"]["utc"]) <= high]
+        offset = (params["page"] - 1) * params["limit"]
+        return rows[offset : offset + params["limit"]]
+
+    _install(monkeypatch, pages)
+    df = fetch_sensor_measurements(1, start, end)
+
+    assert len(df) == df["ts"].nunique() == len(data)
+    assert max(params["page"] for params in asked) == 1
+    assert len(asked) == 4
