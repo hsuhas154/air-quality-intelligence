@@ -1,0 +1,69 @@
+Run after the gas units were corrected (4c299c8), 19 December 2026.
+Command: python scripts/evaluate_horizon_holdout.py --sarima --csv outputs/feature_table.csv
+The feature table had been rebuilt from the database minutes before.
+This is the holdout's third reading. No model, feature or parameter changed.
+
+  Reading features from outputs/feature_table.csv. The database is NOT being read, so any change to the feature pipeline since this file was written is not reflected below.
+==========================================================================
+FINAL UNTOUCHED HOLDOUT: 24-HOUR CPCB AQI FORECAST
+==========================================================================
+
+AQI-evaluable observations : 2259
+Development                : 1762
+Holdout                    : 451
+Embargoed at the boundary  : 46
+  Bengaluru  holdout begins 2026-09-05 09:00:00+00:00
+  Delhi      holdout begins 2026-09-05 12:00:00+00:00
+
+Split integrity: PASS
+Model features: 45
+Training matrix: (1762, 45)   Holdout matrix: (451, 45)
+
+SARIMA walk-forward on the holdout period:
+  Bengaluru  order (2, 1, 2) AIC    2405.8  predicted 210  failed   0  diverged   0
+  Delhi      order (2, 1, 2) AIC    3493.7  predicted 241  failed   0  diverged   0
+
+==========================================================================
+HOLDOUT RESULTS
+==========================================================================
+  random_forest  MAE  17.0299   RMSE  21.7528   MAE   -6.4%   RMSE   -4.0%
+  persistence    MAE  16.0000   RMSE  20.9087   MAE   +0.0%   RMSE   +0.0%
+  climatology    MAE  20.9766   RMSE  26.9881   MAE  -31.1%   RMSE  -29.1%
+  sarima         MAE  14.4653   RMSE  19.1227   MAE   +9.6%   RMSE   +8.5%
+
+By city:
+  Bengaluru (n=210), against persistence:
+    random_forest  MAE  12.6399 vs  10.3476  (-22.2%)
+    climatology    MAE  16.6869 vs  10.3476  (-61.3%)
+    sarima         MAE  10.1072 vs  10.3476  ( +2.3%)
+  Delhi (n=241), against persistence:
+    random_forest  MAE  20.8552 vs  20.9253  ( +0.3%)
+    climatology    MAE  24.7145 vs  20.9253  (-18.1%)
+    sarima         MAE  18.2628 vs  20.9253  (+12.7%)
+
+Observation level:
+  Random Forest closer : 211
+  Persistence closer   : 240
+  Ties                 : 0
+  Random Forest wins 46.8% of observations
+
+Paired against persistence. The interval resamples blocks of clock time,
+horizon + 24 hours long, with both cities together. See docs/interval-method.md:
+  All cities
+    random_forest  MAE  17.030 vs  16.000  gain -1.030 [-5.649, +3.589]  wins 46.8%  not resolved, 6 blocks
+    climatology    MAE  20.977 vs  16.000  gain -4.977 [-18.065, +8.112]  wins 41.2%  not resolved, 6 blocks
+    sarima         MAE  14.465 vs  16.000  gain +1.535 [-0.923, +3.992]  wins 55.7%  not resolved, 6 blocks
+  Bengaluru
+    random_forest  MAE  12.640 vs  10.348  gain -2.292 [-4.839, +0.255]  wins 38.1%  not resolved, 5 blocks
+    climatology    MAE  16.687 vs  10.348  gain -6.339 [-18.548, +5.869]  wins 29.5%  not resolved, 5 blocks
+    sarima         MAE  10.107 vs  10.348  gain +0.240 [-0.148, +0.629]  wins 53.8%  not resolved, 5 blocks
+  Delhi
+    random_forest  MAE  20.855 vs  20.925  gain +0.070 [-7.648, +7.788]  wins 54.4%  not resolved, 6 blocks
+    climatology    MAE  24.715 vs  20.925  gain -3.789 [-21.754, +14.175]  wins 51.5%  not resolved, 6 blocks
+    sarima         MAE  18.263 vs  20.925  gain +2.662 [-1.743, +7.068]  wins 57.3%  not resolved, 6 blocks
+
+Wrote outputs/horizon_holdout_results.csv
+Wrote outputs/horizon_holdout_results_by_city.csv
+Wrote outputs/horizon_holdout_predictions.csv
+
+This holdout is now locked.

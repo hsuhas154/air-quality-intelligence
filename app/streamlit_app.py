@@ -127,8 +127,8 @@ with results_tab:
             f"{first['baseline_mae']:.2f} AQI points."
             + (
                 " The holdout is the latest 20 percent of each city's record, "
-                "embargoed from training. It has been read twice: once in "
-                "September, and once in December after the weather repair "
+                "embargoed from training. It has been read three times: once in "
+                "September, and twice in December after the data repairs "
                 "described under Method and limits, with no model change."
                 if chosen.startswith("Holdout")
                 else " Ten expanding-window folds, embargoed at each boundary."
@@ -289,11 +289,10 @@ forward hour by hour.
 
 **Known limitations, stated rather than hidden.**
 
-- **The holdout has been read twice.** The first month of weather was
-  missing when the holdout was first read in September. It was refetched in
-  December and the holdout read again, with no model change. Persistence,
-  SARIMA and climatology came out identical; the Random Forest's holdout MAE
-  moved from 16.75 to 17.88.
+- **The holdout has been read three times.** Twice in December a fault in the
+  data was repaired and the holdout read again, with no model change: first a
+  missing month of weather, then NO2, SO2 and CO, which had been converted
+  from the wrong units and were too high. No conclusion changed either time.
 - **The intervals are still a little too narrow.** In simulations where the
   true gain is zero, a 95 percent interval made this way contains zero about
   89 percent of the time. The method used until December 2026 managed 67 to
@@ -301,7 +300,7 @@ forward hour by hour.
   did not survive the correction. See `docs/interval-method.md`.
 - **The holdout resolves almost nothing.** Its 451 forecasts were made at 245
   different hours, about six independent blocks. At that size not even
-  climatology's 29 percent deficit clears the interval. That is a limit on
+  climatology's 31 percent deficit clears the interval. That is a limit on
   the test, not a finding about the models.
 - **Some days have no AQI.** The largest hole is an ingestion gap on 27 to 29
   August, when no station in either city met CPCB's minimum for a daily AQI.

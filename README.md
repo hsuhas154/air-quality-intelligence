@@ -8,12 +8,12 @@ Two findings, and the second one is the point of the project.
 
 **A SARIMA with at most four coefficients beats a forty-five-feature Random
 Forest, and neither is shown to beat persistence.** In cross-validation at 24
-hours SARIMA's error is 27 percent below the forest's, +6.21 AQI points
-[+2.10, +10.33]. The forest was given weather, lags, station counts and six
+hours SARIMA's error is 28 percent below the forest's, +6.56 AQI points
+[+2.27, +10.85]. The forest was given weather, lags, station counts and six
 pollutants, and is clearly worse than forecasting no change at all. SARIMA
-sees nothing but the AQI's own history. AIC chose order (2,1,2) in 35 of its
-40 fits and (1,1,1) in the other five, all of them Bengaluru folds
-(`results/experiments/cv_embargo_run_2026-12-18.txt`). The seasonal term is
+sees nothing but the AQI's own history. AIC chose order (2,1,2) in 37 of its
+40 fits and (1,1,1) in the other three, all of them Bengaluru folds
+(`results/experiments/cv_after_unit_fix_2026-12-19.txt`). The seasonal term is
 off by default, so strictly it is an ARIMA fitted through statsmodels'
 SARIMAX.
 
@@ -23,7 +23,7 @@ percent of the record. A later run reported a mean absolute error of 2.6e54,
 because an unconstrained optimiser had found an explosive AR root. And the
 claim that SARIMA beats persistence at 18 hours, published here until
 December 2026, rested on intervals that were too narrow; judged properly it
-is not resolved. All three are documented here rather than quietly removed
+is not resolved. All of them are documented here rather than quietly removed
 from the history.
 
 ### Why persistence is hard to beat, and why it is not a straw man
@@ -36,13 +36,13 @@ observations. Persistence gets that for free, which is why beating it below
 | Horizon | Window overlap | Autocorrelation, Bengaluru | Autocorrelation, Delhi |
 | --- | --- | --- | --- |
 | 1h | 96% | 0.998 | 0.999 |
-| 6h | 75% | 0.974 | 0.964 |
-| 12h | 50% | 0.920 | 0.887 |
-| 18h | 25% | 0.845 | 0.792 |
-| 24h | **0%** | **0.760** | **0.693** |
+| 6h | 75% | 0.964 | 0.965 |
+| 12h | 50% | 0.899 | 0.889 |
+| 18h | 25% | 0.822 | 0.795 |
+| 24h | **0%** | **0.755** | **0.696** |
 
 The second column is the arithmetic. The others are not. **At 24 hours the
-windows share nothing and the AQI is still correlated at 0.69 to 0.76**,
+windows share nothing and the AQI is still correlated at 0.70 to 0.76**,
 because air quality changes over days rather than hours. Persistence at 24
 hours is therefore a serious baseline rather than an artifact, which is what
 makes a model that beats it worth something and a model that loses to it
@@ -67,22 +67,22 @@ intervals. Positive is better than persistence.
 
 | Model | Cross-validation, 18h | Cross-validation, 24h | Embargoed holdout, 24h |
 | --- | --- | --- | --- |
-| SARIMA | +1.43 [-0.25, +3.11] | +0.68 [-0.96, +2.31] | +1.31 [-0.83, +3.45] |
-| Random Forest | **-3.39 [-5.49, -1.29]** | **-5.54 [-9.17, -1.91]** | -1.67 [-5.61, +2.27] |
-| Climatology | **-23.54 [-30.02, -17.06]** | **-19.89 [-26.72, -13.05]** | -4.74 [-17.50, +8.01] |
+| SARIMA | +1.48 [-0.33, +3.28] | +0.67 [-1.19, +2.54] | +1.53 [-0.92, +3.99] |
+| Random Forest | **-3.37 [-5.33, -1.41]** | **-5.89 [-9.64, -2.14]** | -1.03 [-5.65, +3.59] |
+| Climatology | **-23.95 [-30.29, -17.60]** | **-20.24 [-27.05, -13.44]** | -4.98 [-18.07, +8.11] |
 
 SARIMA within each city:
 
 | City | Cross-validation, 18h | Cross-validation, 24h | Embargoed holdout, 24h |
 | --- | --- | --- | --- |
-| Bengaluru | +0.12 [-0.11, +0.35] | -0.10 [-0.38, +0.18] | +0.21 [-0.57, +1.00] |
-| Delhi | +2.75 [-0.60, +6.09] | +1.45 [-1.77, +4.67] | +2.27 [-1.54, +6.07] |
+| Bengaluru | +0.06 [-0.15, +0.27] | -0.12 [-0.35, +0.12] | +0.24 [-0.15, +0.63] |
+| Delhi | +2.89 [-0.68, +6.46] | +1.46 [-2.22, +5.14] | +2.66 [-1.74, +7.07] |
 
 SARIMA against the Random Forest:
 
 | | Cross-validation, 18h | Cross-validation, 24h | Embargoed holdout, 24h |
 | --- | --- | --- | --- |
-| Gain | **+4.82 [+2.46, +7.19]** | **+6.21 [+2.10, +10.33]** | +2.98 [-1.07, +7.02] |
+| Gain | **+4.85 [+2.46, +7.23]** | **+6.56 [+2.27, +10.85]** | +2.56 [-1.74, +6.87] |
 
 Bold means the interval excludes zero. What that supports, and what it does
 not:
@@ -94,11 +94,11 @@ not:
   city. Every overall estimate is positive, which is consistent with a gain
   and does not demonstrate one.
 - **Most of SARIMA's 18-hour gain is one event.** Two of the ten folds, 7 to
-  14 July around Delhi's dust storm, average +5.76. The other eight average
-  +0.35.
+  14 July around Delhi's dust storm, average +6.10. The other eight average
+  +0.32.
 - **The holdout resolves almost nothing**, and that is a property of its size
   rather than of the models. Its 451 forecasts were made at 245 different
-  hours, about six independent blocks. Climatology's 29 percent deficit does
+  hours, about six independent blocks. Climatology's 31 percent deficit does
   not clear the interval either, which is why a non-significant result here
   is reported as "not resolved" with its block count attached, never as
   "indistinguishable".
@@ -139,8 +139,8 @@ Known gaps.
 | --- | --- | --- |
 | Stations publishing a daily AQI | 55 | 13 |
 | Days with a published AQI | 85 | 85 |
-| Mean daily AQI | 119.9 | 72.6 |
-| Range | 29 to 712 | 31 to 607 |
+| Mean daily AQI | 114.6 | 65.2 |
+| Range | 22 to 712 | 20 to 354 |
 
 Some numbers here are smaller than the raw counts, and the gaps are the
 point:
@@ -166,7 +166,7 @@ test across seasons.
 
 Peenya, Bengaluru (the CPCB station) reports NO2 between 10 and 23 times its
 own city's median on four days, 18 August and 6, 7 and 8 September, and at 5
-to 8 times on six more in August. It peaks at a 24-hour mean of 648 ug/m3 on
+to 8 times on six more in August. It peaks at a 24-hour mean of 345 ug/m3 on
 8 September while every other pollutant at that station sits at ordinary
 levels. A genuine NO2 episode of that size raises the other combustion
 tracers with it. Nothing else moved on any of those days. That analyser is
@@ -277,7 +277,7 @@ The things that make the numbers trustworthy, and the reasons each is there:
 - **A leakage guard on the feature list**, so a target column cannot reach the
   model by being renamed.
 - **A final holdout** that was embargoed and left untouched until the model
-  design was fixed. It has since been read a second time, after a data
+  design was fixed. It has since been read twice more, each time after a data
   repair and with no model change; see Known gaps.
 
 ### On benchmarking SARIMA
@@ -342,20 +342,22 @@ mean while losing most hours, if its wins are larger.
 
 ## Known gaps
 
-- **The holdout has been read twice.** The first month of weather, 26 June
-  00:00 to 27 July 15:00 UTC, was missing in every city: Open-Meteo answered
-  the September request with nulls for anything older than about 58 days, and
-  they were stored as NaN, which hid them from SQL checks. The Random Forest
-  had trained without any weather in the first five or six cross-validation
-  folds. In December 2026 the whole window was refetched from Open-Meteo's
-  archive of past model runs, and both evaluations were rerun with no model
-  change. Persistence, SARIMA and climatology came out bit-for-bit identical.
-  The forest gained a quarter to a third of a point in cross-validation and
-  lost 1.1 points on the holdout (MAE 16.75 to 17.88), almost all of it from
-  training on real July weather rather than median-filled values. Its
-  holdout result stays unresolved either way. The September numbers are in
-  the git history, and the old weather in
-  `results/experiments/weather_before_backfill_2026-12-18.csv.gz`.
+- **The holdout has been read three times.** Both later readings followed a
+  repair to the data, with no change to any model, feature or parameter, and
+  neither changed a conclusion. The earlier numbers are in the git history.
+  - *Weather, 18 December 2026.* The first month of weather was missing in
+    every city: Open-Meteo had answered the September request with nulls, and
+    they were stored as NaN, which hid them from SQL checks. The window was
+    refetched from Open-Meteo's archive of past model runs. Only the Random
+    Forest uses weather, and its holdout MAE went from 16.75 to 17.88.
+  - *Units, 19 December 2026.* NO2 and SO2 had been converted as ppb and CO
+    as ppm, following OpenAQ's labels and a guess from their magnitudes.
+    OpenAQ has since relabelled the sensors, and the readings turn out to
+    have been ug/m3 and mg/m3 all along, so the three were 1.88, 2.62 and
+    1.145 times too high. PM10 usually sets the AQI, so it changed in 10
+    percent of Delhi's hours and 5 percent of Bengaluru's, always downward,
+    but in 31 percent of station days. The evidence is in
+    `results/experiments/openaq_unit_labels_2026-12-19.txt`.
 - The raw-concentration results at 6 and 12 hours were produced on the earlier
   30-day dataset and have not been regenerated.
 - **SARIMA's gain over persistence is unresolved, and the holdout cannot

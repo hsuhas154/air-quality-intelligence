@@ -69,7 +69,7 @@ class PairedComparison:
         "indistinguishable" or "no difference". Failing to reject is not
         evidence of equivalence, and here the distinction is not academic:
         the holdout's 451 rows are 245 distinct hours, about six blocks, and
-        at that size even climatology's 29 percent deficit does not clear
+        at that size even climatology's 31 percent deficit does not clear
         the interval. Calling that "indistinguishable from persistence"
         would be a false statement about climatology rather than a true one
         about the test.

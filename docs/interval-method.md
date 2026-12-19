@@ -125,3 +125,7 @@ claims. It does not hold overall, or in either city. "The Random Forest is
 worse than persistence" stands in cross-validation, and so does "SARIMA beats
 the Random Forest", which had not been given an interval before: +4.82
 [+2.46, +7.19] at 18 hours and +6.21 [+2.10, +10.33] at 24.
+
+The figures in this section predate the unit correction of 19 December 2026,
+which moved every one of them slightly and changed no conclusion. Current
+figures are in the README.

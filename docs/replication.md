@@ -59,3 +59,7 @@ NO2 and SO2 from CPCB stations are in ug/m3 and CO in mg/m3; the study had
 converted them as ppb and ppm. The new cities are downloaded with the correct
 labels. The study is not corrected by this document, so the two are not yet
 measured on the same scale.
+
+**Added later the same day, still before any forecast for these cities:** the
+study has been corrected. Its feature table, results and holdout were rebuilt
+with the true units, so both are now on the same scale.

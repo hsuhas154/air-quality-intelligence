@@ -1,4 +1,8 @@
-"""Final untouched holdout evaluation for the 24-hour CPCB AQI forecast.
+"""Embargoed holdout evaluation for the 24-hour CPCB AQI forecast.
+
+First read in September 2026 and twice more in December, each time after a data
+repair and with no model change. It is no longer untouched, so nothing may be
+chosen with it.
 
 The development set is the earliest 80% of AQI-evaluable observations per
 city; the holdout is the latest 20%. Run this once. Any model or feature
@@ -142,7 +146,7 @@ def main() -> None:
     )
 
     print("=" * 74)
-    print(f"FINAL UNTOUCHED HOLDOUT: {HORIZON}-HOUR CPCB AQI FORECAST")
+    print(f"EMBARGOED HOLDOUT: {HORIZON}-HOUR CPCB AQI FORECAST")
     print("=" * 74)
     print(f"\nAQI-evaluable observations : {len(evaluable)}")
     print(f"Development                : {len(development)}")

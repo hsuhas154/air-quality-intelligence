@@ -9,10 +9,10 @@ corr(AQI_t, AQI_t+h) within each city, on the 91-day corrected dataset:
 
     horizon   Bengaluru   Delhi   window overlap
     1h        0.998       0.999   96%
-    6h        0.974       0.964   75%
-    12h       0.920       0.887   50%
-    18h       0.845       0.792   25%
-    24h       0.760       0.693    0%
+    6h        0.964       0.965   75%
+    12h       0.899       0.889   50%
+    18h       0.822       0.795   25%
+    24h       0.755       0.696    0%
 
 Until December 2026 this table pooled the two cities and read 0.793 at 24h,
 higher than either. Delhi's AQI sits well above Bengaluru's, and pooling two
@@ -29,7 +29,7 @@ hold, so it is withdrawn here rather than left standing.
 What the corrected numbers say is more interesting. Overlap does inflate the
 apparent skill at short horizons, which is why beating persistence below 24
 hours proves nothing. But at 24 hours the windows share no observations at
-all and the AQI is still autocorrelated at 0.69 to 0.76. Air quality changes
+all and the AQI is still autocorrelated at 0.70 to 0.76. Air quality changes
 over days rather than hours, which is why persistence is a serious baseline
 at 24 hours rather than a straw man.
 

@@ -144,7 +144,7 @@ def window_overlap_table(
 
     Overlap is not the whole story, and the table shows where it stops. At
     h=24 the windows share nothing, yet within each city the AQI is still
-    autocorrelated: 0.76 in Bengaluru and 0.69 in Delhi on the 91-day data.
+    autocorrelated: 0.76 in Bengaluru and 0.70 in Delhi on the 91-day data.
     That is why persistence is a serious baseline at 24 hours.
 
     Each city has its own column and there is no pooled one. Until December

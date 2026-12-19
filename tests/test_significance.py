@@ -171,7 +171,7 @@ def test_a_real_gap_can_go_unresolved_when_blocks_are_few():
     Four 24-hour blocks whose gains alternate in sign: the model is worse on
     average, but no four blocks can establish it. This is the holdout's
     situation: its 451 rows are about six blocks, and at that size even
-    climatology's 29 percent deficit does not clear the interval. Reporting
+    climatology's 31 percent deficit does not clear the interval. Reporting
     that as "indistinguishable from persistence" would be a false claim
     about climatology rather than a true one about the test.
     """

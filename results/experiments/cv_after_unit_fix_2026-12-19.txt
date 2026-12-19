@@ -1,0 +1,110 @@
+Run after the gas units were corrected (4c299c8), 19 December 2026.
+Command: python scripts/evaluate_horizon_forecast.py --sarima --csv outputs/feature_table.csv
+The feature table had been rebuilt from the database minutes before.
+
+  Reading features from outputs/feature_table.csv. The database is NOT being read, so any change to the feature pipeline since this file was written is not reflected below.
+Feature rows: 4321  cities: 2
+  Delhi      AQI in 71.9% of hours  included
+  Bengaluru  AQI in 65.7% of hours  included
+Test block: 67 observations per city per fold, 10 folds
+
+Horizon 18h
+  AQI-evaluable rows: 2411
+  Folds: 10 x 134 test rows
+  Fold coverage: 2026-07-03 09:00:00+00:00 to 2026-08-31 21:00:00+00:00 (59d of 85d, 56% of evaluable rows)
+  SARIMA walk-forward (slow: one fit per candidate order, per
+  fold, per city, then a filter step for every hour):
+    fold  1 Bengaluru  order (2, 1, 2) AIC     192.8  predicted  67  failed   0  diverged   0
+    fold  1 Delhi      order (2, 1, 2) AIC     361.9  predicted  67  failed   0  diverged   0
+    fold  2 Bengaluru  order (1, 1, 1) AIC     368.4  predicted  67  failed   0  diverged   0
+    fold  2 Delhi      order (2, 1, 2) AIC     634.6  predicted  67  failed   0  diverged   0
+    fold  3 Bengaluru  order (2, 1, 2) AIC     484.3  predicted  67  failed   0  diverged   0
+    fold  3 Delhi      order (2, 1, 2) AIC     871.4  predicted  67  failed   0  diverged   0
+    fold  4 Bengaluru  order (2, 1, 2) AIC     581.1  predicted  67  failed   0  diverged   0
+    fold  4 Delhi      order (2, 1, 2) AIC    1164.5  predicted  67  failed   0  diverged   0
+    fold  5 Bengaluru  order (2, 1, 2) AIC     705.3  predicted  67  failed   0  diverged   0
+    fold  5 Delhi      order (2, 1, 2) AIC    1356.9  predicted  67  failed   0  diverged   0
+    fold  6 Bengaluru  order (2, 1, 2) AIC     798.5  predicted  67  failed   0  diverged   0
+    fold  6 Delhi      order (2, 1, 2) AIC    1530.5  predicted  67  failed   0  diverged   0
+    fold  7 Bengaluru  order (2, 1, 2) AIC    1004.7  predicted  67  failed   0  diverged   0
+    fold  7 Delhi      order (2, 1, 2) AIC    1819.2  predicted  67  failed   0  diverged   0
+    fold  8 Bengaluru  order (2, 1, 2) AIC    1368.0  predicted  67  failed   0  diverged   0
+    fold  8 Delhi      order (2, 1, 2) AIC    2543.8  predicted  67  failed   0  diverged   0
+    fold  9 Bengaluru  order (2, 1, 2) AIC    1700.0  predicted  67  failed   0  diverged   0
+    fold  9 Delhi      order (2, 1, 2) AIC    2839.8  predicted  67  failed   0  diverged   0
+    fold 10 Bengaluru  order (2, 1, 2) AIC    1987.3  predicted  67  failed   0  diverged   0
+    fold 10 Delhi      order (2, 1, 2) AIC    3044.0  predicted  67  failed   0  diverged   0
+  Embargo: 327 training rows across all folds dropped because their 18h target fell after the fold's cutoff
+  random_forest  MAE  17.404  RMSE  28.994  (MAE  -24.0% vs persistence, n=1340)
+  persistence    MAE  14.034  RMSE  26.497  (MAE   +0.0% vs persistence, n=1340)
+  climatology    MAE  37.981  RMSE  50.314  (MAE -170.6% vs persistence, n=1340)
+  sarima         MAE  12.558  RMSE  23.030  (MAE  +10.5% vs persistence, n=1340)
+
+  Paired against persistence on the rows both predicted. The interval
+  resamples blocks of clock time, horizon + 24 hours long, with both cities
+  together, because errors that close share observations. See
+  docs/interval-method.md.
+    All cities
+      random_forest  MAE  17.404 vs  14.034  gain -3.370 [-5.332, -1.408]  wins 40.8%  worse
+      climatology    MAE  37.981 vs  14.034  gain -23.947 [-30.291, -17.603]  wins 16.2%  worse
+      sarima         MAE  12.558 vs  14.034  gain +1.476 [-0.332, +3.284]  wins 54.6%  not resolved, 18 blocks
+    Bengaluru
+      random_forest  MAE   6.000 vs   4.454  gain -1.547 [-3.211, +0.118]  wins 42.7%  not resolved, 16 blocks
+      climatology    MAE  33.375 vs   4.454  gain -28.921 [-34.614, -23.228]  wins  1.6%  worse
+      sarima         MAE   4.392 vs   4.454  gain +0.061 [-0.148, +0.271]  wins 52.4%  not resolved, 16 blocks
+    Delhi
+      random_forest  MAE  28.808 vs  23.615  gain -5.193 [-9.261, -1.126]  wins 39.0%  worse
+      climatology    MAE  42.588 vs  23.615  gain -18.973 [-32.747, -5.198]  wins 30.7%  worse
+      sarima         MAE  20.724 vs  23.615  gain +2.891 [-0.678, +6.459]  wins 56.9%  not resolved, 16 blocks
+
+Horizon 24h
+  AQI-evaluable rows: 2259
+  Folds: 10 x 134 test rows
+  Fold coverage: 2026-07-03 09:00:00+00:00 to 2026-09-02 21:00:00+00:00 (61d of 85d, 59% of evaluable rows)
+  SARIMA walk-forward (slow: one fit per candidate order, per
+  fold, per city, then a filter step for every hour):
+    fold  1 Bengaluru  order (2, 1, 2) AIC     192.8  predicted  67  failed   0  diverged   0
+    fold  1 Delhi      order (2, 1, 2) AIC     361.9  predicted  67  failed   0  diverged   0
+    fold  2 Bengaluru  order (1, 1, 1) AIC     392.3  predicted  67  failed   0  diverged   0
+    fold  2 Delhi      order (2, 1, 2) AIC     682.0  predicted  67  failed   0  diverged   0
+    fold  3 Bengaluru  order (2, 1, 2) AIC     493.9  predicted  67  failed   0  diverged   0
+    fold  3 Delhi      order (2, 1, 2) AIC     886.9  predicted  67  failed   0  diverged   0
+    fold  4 Bengaluru  order (2, 1, 2) AIC     595.0  predicted  67  failed   0  diverged   0
+    fold  4 Delhi      order (2, 1, 2) AIC    1180.2  predicted  67  failed   0  diverged   0
+    fold  5 Bengaluru  order (2, 1, 2) AIC     715.2  predicted  67  failed   0  diverged   0
+    fold  5 Delhi      order (2, 1, 2) AIC    1376.7  predicted  67  failed   0  diverged   0
+    fold  6 Bengaluru  order (2, 1, 2) AIC     852.4  predicted  67  failed   0  diverged   0
+    fold  6 Delhi      order (2, 1, 2) AIC    1617.9  predicted  67  failed   0  diverged   0
+    fold  7 Bengaluru  order (2, 1, 2) AIC    1059.5  predicted  67  failed   0  diverged   0
+    fold  7 Delhi      order (2, 1, 2) AIC    1903.9  predicted  67  failed   0  diverged   0
+    fold  8 Bengaluru  order (2, 1, 2) AIC    1561.2  predicted  67  failed   0  diverged   0
+    fold  8 Delhi      order (2, 1, 2) AIC    2763.9  predicted  67  failed   0  diverged   0
+    fold  9 Bengaluru  order (2, 1, 2) AIC    1812.9  predicted  67  failed   0  diverged   0
+    fold  9 Delhi      order (2, 1, 2) AIC    2916.4  predicted  67  failed   0  diverged   0
+    fold 10 Bengaluru  order (1, 1, 1) AIC    2162.8  predicted  67  failed   0  diverged   0
+    fold 10 Delhi      order (2, 1, 2) AIC    3249.6  predicted  67  failed   0  diverged   0
+  Embargo: 364 training rows across all folds dropped because their 24h target fell after the fold's cutoff
+  random_forest  MAE  23.102  RMSE  37.113  (MAE  -34.2% vs persistence, n=1340)
+  persistence    MAE  17.210  RMSE  32.081  (MAE   +0.0% vs persistence, n=1340)
+  climatology    MAE  37.454  RMSE  49.778  (MAE -117.6% vs persistence, n=1340)
+  sarima         MAE  16.538  RMSE  30.211  (MAE   +3.9% vs persistence, n=1340)
+
+  Paired against persistence on the rows both predicted. The interval
+  resamples blocks of clock time, horizon + 24 hours long, with both cities
+  together, because errors that close share observations. See
+  docs/interval-method.md.
+    All cities
+      random_forest  MAE  23.102 vs  17.210  gain -5.892 [-9.641, -2.143]  wins 37.3%  worse
+      climatology    MAE  37.454 vs  17.210  gain -20.244 [-27.053, -13.435]  wins 21.0%  worse
+      sarima         MAE  16.538 vs  17.210  gain +0.672 [-1.192, +2.536]  wins 50.0%  not resolved, 16 blocks
+    Bengaluru
+      random_forest  MAE   9.247 vs   5.352  gain -3.894 [-9.961, +2.173]  wins 40.6%  not resolved, 14 blocks
+      climatology    MAE  33.450 vs   5.352  gain -28.098 [-34.273, -21.922]  wins  3.6%  worse
+      sarima         MAE   5.467 vs   5.352  gain -0.115 [-0.353, +0.123]  wins 47.2%  not resolved, 14 blocks
+    Delhi
+      random_forest  MAE  36.958 vs  29.069  gain -7.890 [-12.795, -2.985]  wins 34.0%  worse
+      climatology    MAE  41.459 vs  29.069  gain -12.390 [-26.281, +1.501]  wins 38.4%  not resolved, 14 blocks
+      sarima         MAE  27.609 vs  29.069  gain +1.459 [-2.220, +5.138]  wins 52.8%  not resolved, 14 blocks
+
+Wrote outputs/horizon_forecast_results.csv
+Wrote outputs/horizon_forecast_predictions.csv
