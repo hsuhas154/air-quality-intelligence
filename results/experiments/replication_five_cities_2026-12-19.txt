@@ -1,0 +1,212 @@
+The five unseen cities, 19 December 2026. Rules: docs/replication.md (9410b0a).
+Command: python scripts/evaluate_horizon_forecast.py --sarima --dataset replication --write-csv outputs/replication/feature_table.csv
+The feature table is kept gzipped. First and only run.
+
+  Dropped 22374 impossible measurements (0.79% of readings), treated as missing.
+  Sensor feeds failing systematically. If one of these is a unit label error rather than a dead instrument, correct it in PROVIDER_UNIT_CORRECTIONS:
+    station_id=5655, pollutant=co: 7482 of 7578 readings impossible, median 0 mg/m³
+    station_id=6959, pollutant=co: 3100 of 5877 readings impossible, median 0.04 mg/m³
+Feature rows: 10524  cities: 5
+Wrote outputs/replication/feature_table.csv
+  Mumbai     AQI in 72.8% of hours  included
+  Pune       AQI in 68.3% of hours  included
+  Hyderabad  AQI in 69.3% of hours  included
+  Chennai    AQI in 62.0% of hours  included
+  Kolkata    AQI in 73.4% of hours  included
+Test block: 66 observations per city per fold, 10 folds
+
+Horizon 18h
+  AQI-evaluable rows: 5975
+  Folds: 10 x 330 test rows
+  Fold coverage: 2026-07-03 08:00:00+00:00 to 2026-09-04 00:00:00+00:00 (62d of 88d, 55% of evaluable rows)
+  SARIMA walk-forward (slow: one fit per candidate order, per
+  fold, per city, then a filter step for every hour):
+    fold  1 Chennai    order (2, 1, 2) AIC     406.5  predicted  66  failed   0  diverged   0
+    fold  1 Hyderabad  order (0, 1, 1) AIC     161.4  predicted  66  failed   0  diverged   0
+    fold  1 Kolkata    order (2, 1, 2) AIC     191.6  predicted  66  failed   0  diverged   0
+    fold  1 Mumbai     order (1, 1, 1) AIC     187.0  predicted  66  failed   0  diverged   0
+    fold  1 Pune       order (0, 1, 1) AIC     356.8  predicted  66  failed   0  diverged   0
+    fold  2 Chennai    order (2, 1, 2) AIC     716.6  predicted  66  failed   0  diverged   0
+    fold  2 Hyderabad  order (1, 1, 1) AIC     321.8  predicted  66  failed   0  diverged   0
+    fold  2 Kolkata    order (2, 1, 2) AIC     418.1  predicted  66  failed   0  diverged   0
+    fold  2 Mumbai     order (2, 1, 2) AIC     388.1  predicted  66  failed   0  diverged   0
+    fold  2 Pune       order (2, 1, 2) AIC     711.0  predicted  66  failed   0  diverged   0
+    fold  3 Chennai    order (1, 1, 1) AIC     977.7  predicted  66  failed   0  diverged   0
+    fold  3 Hyderabad  order (1, 1, 1) AIC     428.6  predicted  66  failed   0  diverged   0
+    fold  3 Kolkata    order (2, 1, 2) AIC     652.0  predicted  66  failed   0  diverged   0
+    fold  3 Mumbai     order (2, 1, 2) AIC     501.7  predicted  66  failed   0  diverged   0
+    fold  3 Pune       order (2, 1, 2) AIC     943.6  predicted  66  failed   0  diverged   0
+    fold  4 Chennai    order (2, 1, 2) AIC    1133.0  predicted  66  failed   0  diverged   0
+    fold  4 Hyderabad  order (1, 1, 1) AIC     536.6  predicted  66  failed   0  diverged   0
+    fold  4 Kolkata    order (2, 1, 2) AIC     773.6  predicted  66  failed   0  diverged   0
+    fold  4 Mumbai     order (1, 1, 1) AIC     579.3  predicted  66  failed   0  diverged   0
+    fold  4 Pune       order (2, 1, 2) AIC    1082.1  predicted  66  failed   0  diverged   0
+    fold  5 Chennai    order (2, 1, 2) AIC    1649.9  predicted  66  failed   0  diverged   0
+    fold  5 Hyderabad  order (2, 1, 2) AIC     708.2  predicted  66  failed   0  diverged   0
+    fold  5 Kolkata    order (2, 1, 2) AIC     980.4  predicted  66  failed   0  diverged   0
+    fold  5 Mumbai     order (2, 1, 2) AIC     711.5  predicted  66  failed   0  diverged   0
+    fold  5 Pune       order (2, 1, 2) AIC    1337.4  predicted  66  failed   0  diverged   0
+    fold  6 Chennai    order (1, 1, 1) AIC    2075.1  predicted  66  failed   0  diverged   0
+    fold  6 Hyderabad  order (2, 1, 2) AIC     969.6  predicted  66  failed   0  diverged   0
+    fold  6 Kolkata    order (2, 1, 2) AIC    1220.0  predicted  66  failed   0  diverged   0
+    fold  6 Mumbai     order (2, 1, 2) AIC     909.3  predicted  66  failed   0  diverged   0
+    fold  6 Pune       order (1, 1, 1) AIC    1695.9  predicted  66  failed   0  diverged   0
+    fold  7 Chennai    order (2, 1, 2) AIC    2815.9  predicted  66  failed   0  diverged   0
+    fold  7 Hyderabad  order (2, 1, 2) AIC    1186.8  predicted  66  failed   0  diverged   0
+    fold  7 Kolkata    order (2, 1, 2) AIC    1485.8  predicted  66  failed   0  diverged   0
+    fold  7 Mumbai     order (2, 1, 2) AIC    1184.0  predicted  66  failed   0  diverged   0
+    fold  7 Pune       order (2, 1, 2) AIC    1968.3  predicted  66  failed   0  diverged   0
+    fold  8 Chennai    order (2, 1, 2) AIC    3189.2  predicted  66  failed   0  diverged   0
+    fold  8 Hyderabad  order (2, 1, 2) AIC    1335.4  predicted  66  failed   0  diverged   0
+    fold  8 Kolkata    order (2, 1, 2) AIC    1731.0  predicted  66  failed   0  diverged   0
+    fold  8 Mumbai     order (2, 1, 2) AIC    1420.1  predicted  66  failed   0  diverged   0
+    fold  8 Pune       order (2, 1, 2) AIC    2242.9  predicted  66  failed   0  diverged   0
+    fold  9 Chennai    order (2, 1, 2) AIC    3546.2  predicted  66  failed   0  diverged   0
+    fold  9 Hyderabad  order (2, 1, 2) AIC    1451.1  predicted  66  failed   0  diverged   0
+    fold  9 Kolkata    order (2, 1, 2) AIC    1877.9  predicted  66  failed   0  diverged   0
+    fold  9 Mumbai     order (2, 1, 2) AIC    1529.4  predicted  66  failed   0  diverged   0
+    fold  9 Pune       order (2, 1, 2) AIC    2410.6  predicted  66  failed   0  diverged   0
+    fold 10 Chennai    order (2, 1, 2) AIC    3892.5  predicted  66  failed   0  diverged   0
+    fold 10 Hyderabad  order (2, 1, 2) AIC    1571.2  predicted  66  failed   0  diverged   0
+    fold 10 Kolkata    order (2, 1, 2) AIC    2016.5  predicted  66  failed   0  diverged   0
+    fold 10 Mumbai     order (2, 1, 2) AIC    1659.7  predicted  66  failed   0  diverged   0
+    fold 10 Pune       order (2, 1, 2) AIC    2583.8  predicted  66  failed   0  diverged   0
+  Embargo: 785 training rows across all folds dropped because their 18h target fell after the fold's cutoff
+  random_forest  MAE   6.162  RMSE   9.491  (MAE  -16.4% vs persistence, n=3300)
+  persistence    MAE   5.295  RMSE   7.735  (MAE   +0.0% vs persistence, n=3300)
+  climatology    MAE  12.788  RMSE  16.595  (MAE -141.5% vs persistence, n=3300)
+  sarima         MAE   5.037  RMSE   7.416  (MAE   +4.9% vs persistence, n=3300)
+
+  Paired against persistence on the rows both predicted. The interval
+  resamples blocks of clock time, horizon + 24 hours long, with both cities
+  together, because errors that close share observations. See
+  docs/interval-method.md.
+    All cities
+      random_forest  MAE   6.162 vs   5.295  gain -0.867 [-1.904, +0.170]  wins 48.4%  not resolved, 21 blocks
+      climatology    MAE  12.788 vs   5.295  gain -7.493 [-8.943, -6.042]  wins 20.3%  worse
+      sarima         MAE   5.037 vs   5.295  gain +0.259 [+0.031, +0.486]  wins 51.8%  better than the baseline
+    Chennai
+      random_forest  MAE  12.479 vs   8.786  gain -3.693 [-8.525, +1.138]  wins 45.2%  not resolved, 16 blocks
+      climatology    MAE  24.471 vs   8.786  gain -15.685 [-23.092, -8.278]  wins 15.0%  worse
+      sarima         MAE   8.984 vs   8.786  gain -0.197 [-0.733, +0.338]  wins 48.3%  not resolved, 16 blocks
+    Hyderabad
+      random_forest  MAE   2.050 vs   2.230  gain +0.181 [-0.072, +0.433]  wins 52.9%  not resolved, 16 blocks
+      climatology    MAE   6.419 vs   2.230  gain -4.189 [-5.552, -2.826]  wins 15.8%  worse
+      sarima         MAE   2.256 vs   2.230  gain -0.025 [-0.120, +0.069]  wins 43.5%  not resolved, 16 blocks
+    Kolkata
+      random_forest  MAE   7.853 vs   7.633  gain -0.220 [-1.676, +1.236]  wins 54.7%  not resolved, 16 blocks
+      climatology    MAE  13.314 vs   7.633  gain -5.680 [-8.778, -2.582]  wins 28.5%  worse
+      sarima         MAE   6.416 vs   7.633  gain +1.217 [+0.097, +2.337]  wins 62.3%  better than the baseline
+    Mumbai
+      random_forest  MAE   3.564 vs   2.924  gain -0.640 [-1.336, +0.057]  wins 42.3%  not resolved, 16 blocks
+      climatology    MAE  10.670 vs   2.924  gain -7.746 [-10.397, -5.094]  wins 13.8%  worse
+      sarima         MAE   2.688 vs   2.924  gain +0.236 [-0.036, +0.508]  wins 55.0%  not resolved, 16 blocks
+    Pune
+      random_forest  MAE   4.865 vs   4.903  gain +0.038 [-0.399, +0.475]  wins 47.1%  not resolved, 16 blocks
+      climatology    MAE   9.066 vs   4.903  gain -4.163 [-6.691, -1.634]  wins 28.5%  worse
+      sarima         MAE   4.840 vs   4.903  gain +0.063 [-0.033, +0.159]  wins 50.2%  not resolved, 16 blocks
+
+Horizon 24h
+  AQI-evaluable rows: 5581
+  Folds: 10 x 330 test rows
+  Fold coverage: 2026-07-03 08:00:00+00:00 to 2026-09-05 10:00:00+00:00 (64d of 88d, 59% of evaluable rows)
+  SARIMA walk-forward (slow: one fit per candidate order, per
+  fold, per city, then a filter step for every hour):
+    fold  1 Chennai    order (2, 1, 2) AIC     406.5  predicted  66  failed   0  diverged   0
+    fold  1 Hyderabad  order (0, 1, 1) AIC     161.4  predicted  66  failed   0  diverged   0
+    fold  1 Kolkata    order (2, 1, 2) AIC     191.6  predicted  66  failed   0  diverged   0
+    fold  1 Mumbai     order (1, 1, 1) AIC     187.0  predicted  66  failed   0  diverged   0
+    fold  1 Pune       order (0, 1, 1) AIC     356.8  predicted  66  failed   0  diverged   0
+    fold  2 Chennai    order (2, 1, 2) AIC     714.8  predicted  66  failed   0  diverged   0
+    fold  2 Hyderabad  order (1, 1, 1) AIC     321.5  predicted  66  failed   0  diverged   0
+    fold  2 Kolkata    order (2, 1, 2) AIC     416.4  predicted  66  failed   0  diverged   0
+    fold  2 Mumbai     order (2, 1, 2) AIC     387.3  predicted  66  failed   0  diverged   0
+    fold  2 Pune       order (2, 1, 2) AIC     695.1  predicted  66  failed   0  diverged   0
+    fold  3 Chennai    order (2, 1, 2) AIC     974.2  predicted  66  failed   0  diverged   0
+    fold  3 Hyderabad  order (1, 1, 1) AIC     434.0  predicted  66  failed   0  diverged   0
+    fold  3 Kolkata    order (2, 1, 2) AIC     653.4  predicted  66  failed   0  diverged   0
+    fold  3 Mumbai     order (2, 1, 2) AIC     502.2  predicted  66  failed   0  diverged   0
+    fold  3 Pune       order (2, 1, 2) AIC     945.2  predicted  66  failed   0  diverged   0
+    fold  4 Chennai    order (2, 1, 2) AIC    1133.0  predicted  66  failed   0  diverged   0
+    fold  4 Hyderabad  order (1, 1, 1) AIC     536.6  predicted  66  failed   0  diverged   0
+    fold  4 Kolkata    order (2, 1, 2) AIC     773.6  predicted  66  failed   0  diverged   0
+    fold  4 Mumbai     order (1, 1, 1) AIC     579.3  predicted  66  failed   0  diverged   0
+    fold  4 Pune       order (2, 1, 2) AIC    1082.1  predicted  66  failed   0  diverged   0
+    fold  5 Chennai    order (1, 1, 1) AIC    1727.6  predicted  66  failed   0  diverged   0
+    fold  5 Hyderabad  order (2, 1, 2) AIC     728.6  predicted  66  failed   0  diverged   0
+    fold  5 Kolkata    order (2, 1, 2) AIC    1005.5  predicted  66  failed   0  diverged   0
+    fold  5 Mumbai     order (2, 1, 2) AIC     726.8  predicted  66  failed   0  diverged   0
+    fold  5 Pune       order (2, 1, 2) AIC    1354.8  predicted  66  failed   0  diverged   0
+    fold  6 Chennai    order (1, 1, 1) AIC    2126.7  predicted  66  failed   0  diverged   0
+    fold  6 Hyderabad  order (2, 1, 2) AIC     990.9  predicted  66  failed   0  diverged   0
+    fold  6 Kolkata    order (2, 1, 2) AIC    1236.5  predicted  66  failed   0  diverged   0
+    fold  6 Mumbai     order (2, 1, 2) AIC     925.7  predicted  66  failed   0  diverged   0
+    fold  6 Pune       order (1, 1, 1) AIC    1730.2  predicted  66  failed   0  diverged   0
+    fold  7 Chennai    order (2, 1, 2) AIC    3037.8  predicted  66  failed   0  diverged   0
+    fold  7 Hyderabad  order (2, 1, 2) AIC    1280.4  predicted  66  failed   0  diverged   0
+    fold  7 Kolkata    order (2, 1, 2) AIC    1642.5  predicted  66  failed   0  diverged   0
+    fold  7 Mumbai     order (2, 1, 2) AIC    1374.9  predicted  66  failed   0  diverged   0
+    fold  7 Pune       order (2, 1, 2) AIC    2141.3  predicted  66  failed   0  diverged   0
+    fold  8 Chennai    order (2, 1, 2) AIC    3278.2  predicted  66  failed   0  diverged   0
+    fold  8 Hyderabad  order (2, 1, 2) AIC    1362.8  predicted  66  failed   0  diverged   0
+    fold  8 Kolkata    order (2, 1, 2) AIC    1762.5  predicted  66  failed   0  diverged   0
+    fold  8 Mumbai     order (2, 1, 2) AIC    1441.5  predicted  66  failed   0  diverged   0
+    fold  8 Pune       order (2, 1, 2) AIC    2291.4  predicted  66  failed   0  diverged   0
+    fold  9 Chennai    order (2, 1, 2) AIC    3678.7  predicted  66  failed   0  diverged   0
+    fold  9 Hyderabad  order (2, 1, 2) AIC    1484.9  predicted  66  failed   0  diverged   0
+    fold  9 Kolkata    order (2, 1, 2) AIC    1921.6  predicted  66  failed   0  diverged   0
+    fold  9 Mumbai     order (2, 1, 2) AIC    1568.6  predicted  66  failed   0  diverged   0
+    fold  9 Pune       order (2, 1, 2) AIC    2475.5  predicted  66  failed   0  diverged   0
+    fold 10 Chennai    order (2, 1, 2) AIC    3988.5  predicted  66  failed   0  diverged   0
+    fold 10 Hyderabad  order (2, 1, 2) AIC    1605.9  predicted  66  failed   0  diverged   0
+    fold 10 Kolkata    order (2, 1, 2) AIC    2102.5  predicted  66  failed   0  diverged   0
+    fold 10 Mumbai     order (2, 1, 2) AIC    1705.3  predicted  66  failed   0  diverged   0
+    fold 10 Pune       order (2, 1, 2) AIC    2654.3  predicted  66  failed   0  diverged   0
+  Embargo: 1043 training rows across all folds dropped because their 24h target fell after the fold's cutoff
+  random_forest  MAE   7.693  RMSE  11.792  (MAE  -17.1% vs persistence, n=3300)
+  persistence    MAE   6.570  RMSE   9.658  (MAE   +0.0% vs persistence, n=3300)
+  climatology    MAE  13.191  RMSE  17.211  (MAE -100.8% vs persistence, n=3300)
+  sarima         MAE   6.463  RMSE   9.516  (MAE   +1.6% vs persistence, n=3300)
+
+  Paired against persistence on the rows both predicted. The interval
+  resamples blocks of clock time, horizon + 24 hours long, with both cities
+  together, because errors that close share observations. See
+  docs/interval-method.md.
+    All cities
+      random_forest  MAE   7.693 vs   6.570  gain -1.123 [-2.510, +0.264]  wins 46.5%  not resolved, 18 blocks
+      climatology    MAE  13.191 vs   6.570  gain -6.621 [-8.358, -4.884]  wins 24.7%  worse
+      sarima         MAE   6.463 vs   6.570  gain +0.106 [-0.144, +0.356]  wins 50.6%  not resolved, 18 blocks
+    Chennai
+      random_forest  MAE  15.829 vs  10.891  gain -4.938 [-11.364, +1.489]  wins 43.3%  not resolved, 14 blocks
+      climatology    MAE  25.702 vs  10.891  gain -14.811 [-22.427, -7.195]  wins 14.8%  worse
+      sarima         MAE  11.527 vs  10.891  gain -0.636 [-1.378, +0.106]  wins 45.0%  not resolved, 14 blocks
+    Hyderabad
+      random_forest  MAE   2.843 vs   2.961  gain +0.118 [-0.395, +0.631]  wins 50.0%  not resolved, 14 blocks
+      climatology    MAE   6.144 vs   2.961  gain -3.184 [-4.758, -1.609]  wins 27.6%  worse
+      sarima         MAE   3.018 vs   2.961  gain -0.057 [-0.155, +0.041]  wins 42.0%  not resolved, 14 blocks
+    Kolkata
+      random_forest  MAE   9.492 vs   9.635  gain +0.143 [-1.162, +1.447]  wins 53.6%  not resolved, 14 blocks
+      climatology    MAE  13.970 vs   9.635  gain -4.335 [-7.605, -1.064]  wins 31.5%  worse
+      sarima         MAE   8.646 vs   9.635  gain +0.988 [-0.187, +2.164]  wins 61.8%  not resolved, 14 blocks
+    Mumbai
+      random_forest  MAE   4.562 vs   3.920  gain -0.642 [-1.438, +0.154]  wins 41.8%  not resolved, 14 blocks
+      climatology    MAE  11.117 vs   3.920  gain -7.197 [-9.989, -4.405]  wins 15.3%  worse
+      sarima         MAE   3.646 vs   3.920  gain +0.274 [-0.038, +0.586]  wins 55.8%  not resolved, 14 blocks
+    Pune
+      random_forest  MAE   5.738 vs   5.442  gain -0.295 [-0.798, +0.207]  wins 43.5%  not resolved, 14 blocks
+      climatology    MAE   9.022 vs   5.442  gain -3.580 [-6.468, -0.691]  wins 34.1%  worse
+      sarima         MAE   5.480 vs   5.442  gain -0.038 [-0.172, +0.096]  wins 48.5%  not resolved, 14 blocks
+
+Wrote outputs/replication/horizon_forecast_results.csv
+Wrote outputs/replication/horizon_forecast_predictions.csv
+
+Exploratory, run after the result was known. These cannot change the answer.
+
+distinct hours 848 rows 3300
+seed check, lower bound over 50 seeds: [0.022 0.031 0.036] | 50,000 resamples: [0.03  0.488]
+other block lengths: {24: [0.03, 0.48], 42: [0.03, 0.49], 72: [0.01, 0.51], 96: [0.01, 0.51]}
+  without Chennai    +0.37 [+0.10, +0.64]
+  without Hyderabad  +0.33 [+0.04, +0.62]
+  without Kolkata    +0.02 [-0.11, +0.15]
+  without Mumbai     +0.26 [-0.04, +0.57]
+  without Pune       +0.31 [+0.03, +0.59]

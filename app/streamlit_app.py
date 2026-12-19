@@ -57,8 +57,9 @@ unseen = artifacts(REPLICATION.output_dir)
 
 st.title("Air Quality Intelligence")
 st.caption(
-    "Forecasting the CPCB air quality index 18 and 24 hours ahead for Delhi and "
-    "Bengaluru, June to September 2026. Every result in the tiles, charts and "
+    "Forecasting the CPCB air quality index 18 and 24 hours ahead, June to "
+    "September 2026. The tiles are for Delhi and Bengaluru, the cities of the "
+    "study; five more cities tested it afterwards. Every result in the tiles, charts and "
     "tables is computed from the committed run outputs by the same code the "
     "command-line evaluation uses."
 )
@@ -190,8 +191,8 @@ with results_tab:
             "four coefficients, which sees nothing but the AQI's own history, "
             "beats a Random Forest given weather, lags, station counts and six "
             "pollutants. The forest is clearly worse than persistence, which is "
-            "to say worse than doing nothing. **No model is shown to beat "
-            "persistence.**"
+            "to say worse than doing nothing. **In these two cities no model is "
+            "shown to beat persistence.**"
         )
 
         show_cities(panel)
@@ -231,6 +232,7 @@ with unseen_tab:
         with st.container(border=True):
             st.metric("Does SARIMA beat persistence at 18 hours here?", answer.word)
             st.caption(answer.detail)
+            st.markdown(f"**Where it holds.** {answer.reach}")
 
         panel = choose_panel({p.title: p for p in result_panels(unseen)}, "unseen")
         included = sorted(panel.rows["city"].unique())

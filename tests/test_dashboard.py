@@ -413,3 +413,30 @@ def test_the_primary_question_is_answered_by_the_rule_written_first(gain, word):
 
 def test_there_is_no_answer_before_the_evaluation_is_run():
     assert primary_answer(Artifacts()) is None
+
+
+def test_the_answer_names_the_city_it_rests_on():
+    """An overall yes carried by one city must not speak for the others."""
+    noise = np.random.default_rng(2)
+    hours = pd.date_range(START, periods=600, freq="h")
+
+    def city(name, gain):
+        # Centred, so that a city given no gain has exactly none.
+        wobble = noise.normal(0, 2, 600)
+        wobble -= wobble.mean()
+        return pd.DataFrame(
+            {
+                "city": name, "hour": hours, "fold": 1, "horizon": 18,
+                "target_aqi_18h": 100.0, "persistence": 120.0,
+                "sarima": 120.0 - gain + wobble,
+            }
+        )
+
+    def reach(*cities):
+        frame = pd.concat(cities, ignore_index=True)
+        return primary_answer(Artifacts(forecast_predictions=frame)).reach
+
+    one = reach(city("Kolkata", 6.0), city("Mumbai", 0.0), city("Pune", 0.0))
+    assert "only in Kolkata" in one and "The other 2 together" in one
+    assert "every city" in reach(city("Kolkata", 6.0), city("Mumbai", 6.0))
+    assert "not hold in any" in reach(city("Kolkata", 0.0), city("Mumbai", 0.0))

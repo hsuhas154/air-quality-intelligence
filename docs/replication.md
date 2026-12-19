@@ -63,3 +63,31 @@ measured on the same scale.
 **Added later the same day, still before any forecast for these cities:** the
 study has been corrected. Its feature table, results and holdout were rebuilt
 with the true units, so both are now on the same scale.
+
+## What happened
+
+Run once, on 19 December 2026, after every sensor had been downloaded. The
+first download had lost 53 sensors to server timeouts; they were fetched
+before anything was scored. Everything above this line was written first.
+
+**Coverage:** Mumbai 72.8, Pune 68.3, Hyderabad 69.3, Chennai 62.0 and Kolkata
+73.4 percent. All five are included.
+
+**Primary answer: yes.** SARIMA's 18-hour gain over persistence is +0.26
+[+0.03, +0.49], from 21 blocks. Under the claim rule in
+`docs/interval-method.md` the claim names where it holds: on its own, only
+Kolkata, +1.22 [+0.10, +2.34].
+
+**Secondary.** At 24 hours SARIMA is not resolved, +0.11 [-0.14, +0.36]. The
+forest is not resolved against persistence at either horizon. SARIMA beats the
+forest at 18 hours, +1.13 [+0.19, +2.06], and not at 24, +1.23 [-0.07, +2.53].
+
+**Against what I expected.** The gain was positive and under a point, as
+expected. It resolved, which I did not expect. The forest was not shown to be
+worse than persistence, which I did expect. SARIMA beat the forest at one
+horizon of two.
+
+**Exploratory, after the result was known,** and unable to change the answer:
+without Kolkata the other four average +0.02 [-0.11, +0.15]. Leaving out
+Mumbai instead also crosses zero. The lower bound stays above zero for 50
+different seeds and for blocks of 24 to 96 hours.

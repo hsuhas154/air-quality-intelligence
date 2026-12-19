@@ -7,8 +7,12 @@ something to test rather than assume.
 Two findings, and the second one is the point of the project.
 
 **A SARIMA with at most four coefficients beats a forty-five-feature Random
-Forest, and neither is shown to beat persistence.** In cross-validation at 24
-hours SARIMA's error is 28 percent below the forest's, +6.56 AQI points
+Forest, and forecasting no change is very hard to beat.** In Delhi and
+Bengaluru neither model is shown to beat persistence. In five cities nobody
+had looked at, under rules written first, SARIMA does at 18 hours, by 0.26 AQI
+points, and that rests on Kolkata alone
+([below](#does-it-hold-in-cities-nobody-had-looked-at)). In the study's
+cross-validation at 24 hours SARIMA's error is 28 percent below the forest's, +6.56 AQI points
 [+2.27, +10.85]. The forest was given weather, lags, station counts and six
 pollutants, and is clearly worse than forecasting no change at all. SARIMA
 sees nothing but the AQI's own history. AIC chose order (2,1,2) in 37 of its
@@ -106,6 +110,44 @@ not:
 Reproduce with `python scripts/evaluate_horizon_forecast.py --sarima` and
 `python scripts/evaluate_horizon_holdout.py --sarima`.
 
+## Does it hold in cities nobody had looked at?
+
+The method was fixed on Delhi and Bengaluru, and the holdout has been read
+three times. So the same code was run, unchanged, on the same hours in Mumbai,
+Pune, Hyderabad, Chennai and Kolkata. Which cities count, the question and
+what counts as a yes were committed in `docs/replication.md` before any
+forecast for them existed. All five had an AQI in at least half the hours.
+
+**Does SARIMA beat persistence at 18 hours there? Yes, barely: +0.26
+[+0.03, +0.49].**
+
+| | 18h | 24h |
+| --- | --- | --- |
+| SARIMA over persistence | **+0.26 [+0.03, +0.49]** | +0.11 [-0.14, +0.36] |
+| Random Forest over persistence | -0.87 [-1.90, +0.17] | -1.12 [-2.51, +0.26] |
+| SARIMA over the Random Forest | **+1.13 [+0.19, +2.06]** | +1.23 [-0.07, +2.53] |
+
+| SARIMA over persistence | 18h | 24h |
+| --- | --- | --- |
+| Chennai | -0.20 [-0.73, +0.34] | -0.64 [-1.38, +0.11] |
+| Hyderabad | -0.03 [-0.12, +0.07] | -0.06 [-0.16, +0.04] |
+| Kolkata | **+1.22 [+0.10, +2.34]** | +0.99 [-0.19, +2.16] |
+| Mumbai | +0.24 [-0.04, +0.51] | +0.27 [-0.04, +0.59] |
+| Pune | +0.06 [-0.03, +0.16] | -0.04 [-0.17, +0.10] |
+
+How to read that yes:
+
+- **It is one city.** On its own the gain holds only in Kolkata. The other
+  four together average +0.02 [-0.11, +0.15].
+- **It is small.** Persistence is off by 5.3 AQI points on average there, and
+  SARIMA takes a quarter of a point off that. The AQI is published in whole
+  points.
+- **It is a narrow pass** for intervals known to be slightly too narrow. It
+  does not depend on the resampling seed or the block length.
+- **Two of my three expectations were wrong.** I expected the gain not to
+  resolve and the forest to be worse than persistence. The gain resolved, and
+  the forest did not.
+
 ## What is built
 
 | Area | Status |
@@ -124,7 +166,7 @@ Reproduce with `python scripts/evaluate_horizon_forecast.py --sarima` and
 | Embargoed final holdout | working |
 | Streamlit dashboard | working, reads the committed outputs, no database needed |
 | SARIMA, walk-forward, on the same folds as the other models | working, `--sarima` |
-| Cities beyond Delhi and Bengaluru | not ingested |
+| Mumbai, Pune, Hyderabad, Chennai and Kolkata, same window and method | working, in a separate database, `--dataset replication` |
 | One-hour evaluation scripts and `analysis/forecast.py` | retired to `results/retired_scripts/`, with the reasons there; the one-hour horizon is 96 percent window overlap |
 
 ## Data
@@ -157,10 +199,10 @@ point:
   overall, which is why the PM2.5 coverage gate is expressed as a fraction of
   the median rather than a fixed count.
 
-Ninety days is the practical ceiling on the OpenAQ and Open-Meteo endpoints
-used here, and it is the main limitation on the modelling: the window holds
-one season, so the model cannot learn seasonality and the evaluation cannot
-test across seasons.
+The window is the main limitation on the modelling: it holds one season, the
+monsoon, so the model cannot learn seasonality and the evaluation cannot test
+across seasons. The five further cities add 2.82 million measurements from 78
+stations over the same window.
 
 ### Known bad sensors
 
@@ -233,6 +275,20 @@ python scripts/run_eda.py
 python scripts/evaluate_horizon_forecast.py
 python scripts/evaluate_horizon_holdout.py
 ```
+
+The five further cities live in a database of their own, so that they cannot
+change the study's numbers:
+
+```bash
+docker compose exec -T db createdb -U aqi air_quality_extension
+docker compose exec -T db psql -U aqi -d air_quality_extension < sql/schema.sql
+python scripts/ingest_openaq.py --dataset replication
+python scripts/ingest_weather.py --dataset replication
+python scripts/evaluate_horizon_forecast.py --sarima --dataset replication
+```
+
+`python scripts/check_study_frozen.py` rebuilds the study's feature table and
+confirms that nothing has moved.
 
 The dashboard needs none of that. It reads the committed CSVs in `outputs/`,
 so a fresh clone can start it straight away:
@@ -360,9 +416,10 @@ mean while losing most hours, if its wins are larger.
     `results/experiments/openaq_unit_labels_2026-12-19.txt`.
 - The raw-concentration results at 6 and 12 hours were produced on the earlier
   30-day dataset and have not been regenerated.
-- **SARIMA's gain over persistence is unresolved, and the holdout cannot
-  settle it.** Six blocks is too few. Settling it needs more data, from other
-  cities or from forecasts made before the outcome is known.
+- **In the study's two cities SARIMA's gain over persistence is unresolved,
+  and the holdout cannot settle it.** Six blocks is too few. Five more cities
+  resolved it at 18 hours only through Kolkata. Other seasons, and forecasts
+  made before the outcome is known, are the tests still missing.
 - The SARIMA order is chosen from three candidates. A wider search, or a
   seasonal term, might do better; `--seasonal` exists and has not been run.
 - The dashboard's figures are tested for structure, not appearance.

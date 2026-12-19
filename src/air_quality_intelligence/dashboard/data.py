@@ -405,6 +405,35 @@ class Answer:
 
     word: str
     detail: str
+    reach: str
+
+
+def _where_it_holds(panel: Panel, model: str = "sarima") -> str:
+    """Which cities carry the gain, and what is left without them.
+
+    The claim rule in docs/interval-method.md: where the overall interval
+    excludes zero but a city's does not, the claim names the city it holds in.
+    """
+
+    def gain(rows: pd.DataFrame) -> PairedComparison | None:
+        return next((r for r in comparisons(rows, panel.target) if r.model == model), None)
+
+    by_city = {str(city): gain(rows) for city, rows in panel.rows.groupby("city")}
+    holds = [city for city, result in by_city.items() if result and result.ci_low > 0]
+
+    if len(holds) == len(by_city):
+        return "It holds in every city on its own."
+
+    if not holds:
+        return "It does not hold in any single city on its own."
+
+    rest = gain(panel.rows[~panel.rows["city"].isin(holds)])
+
+    return (
+        f"On its own it holds only in {' and '.join(holds)}. The other "
+        f"{len(by_city) - len(holds)} together average {rest.mae_difference:+.2f} "
+        f"[{rest.ci_low:+.2f}, {rest.ci_high:+.2f}]."
+    )
 
 
 def primary_answer(artifacts: Artifacts) -> Answer | None:
@@ -438,6 +467,7 @@ def primary_answer(artifacts: Artifacts) -> Answer | None:
         word=word,
         detail=f"SARIMA's mean gain is {result.mae_difference:+.2f} AQI points, 95% interval "
         f"[{result.ci_low:+.2f}, {result.ci_high:+.2f}], from {result.effective_blocks} blocks.",
+        reach=_where_it_holds(panel),
     )
 
 

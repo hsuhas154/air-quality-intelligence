@@ -404,7 +404,7 @@ def evaluate_horizon(
     print(
         "\n  Paired against persistence on the rows both predicted. The "
         "interval\n  resamples blocks of clock time, horizon + 24 hours long, "
-        "with both cities\n  together, because errors that close share "
+        "with all cities\n  together, because errors that close share "
         "observations. See\n  docs/interval-method.md."
     )
 

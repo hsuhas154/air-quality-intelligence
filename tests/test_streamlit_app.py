@@ -55,12 +55,20 @@ def test_coverage_is_shown_as_a_percentage(page):
 
 def test_the_page_leads_with_computed_headline_figures(page):
     labels = [metric.label for metric in page.metric]
-    assert labels == [
+    assert labels[:4] == [
         "SARIMA against persistence, 18h",
         "SARIMA against persistence, 24h",
         "SARIMA against Random Forest, 24h",
         "Random Forest against persistence, 24h",
     ]
+
+
+def test_the_unseen_cities_answer_comes_with_where_it_holds(page):
+    """A bare Yes would speak for five cities when one carries it."""
+    answer = page.metric[4]
+    assert answer.label == "Does SARIMA beat persistence at 18 hours here?"
+    assert answer.value in {"Yes", "No", "Not resolved"}
+    assert any("Where it holds" in text.value for text in page.markdown)
 
 
 def test_the_page_is_organised_into_tabs(page):
