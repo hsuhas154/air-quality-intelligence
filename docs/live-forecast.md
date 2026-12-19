@@ -33,12 +33,15 @@ of that run and that push is the evidence of when they were made.
 2. **One forecast per city per day.** Running the job again does nothing for a
    city already forecast that day.
 3. **Missed days stay missed.** If the job did not run, or a city had no AQI in
-   the last six hours, that is recorded and never filled in afterwards.
+   the last six hours, or its model failed, that is recorded with the reason
+   and never filled in afterwards.
 4. **An outcome is taken once,** two days after the target hour, when late
    readings have arrived. An hour still without an AQI after a week is
    recorded as having none.
 5. **A change of method gets a new name** in the `method` column and starts its
-   record from zero. The present one is `sarima-v1`.
+   record from zero. The present one is `sarima-v1`. The libraries that do the
+   arithmetic are pinned in `constraints-live.txt`, because a new version of
+   one can change a forecast as surely as a new model.
 
 ## The question, asked once
 
@@ -69,5 +72,8 @@ it was checked on.
   before the forecast is issued.
 - Scheduled jobs on GitHub can start late or be skipped, and are switched off
   in a repository left without activity for 60 days.
+- A city's AQI is a mean over the stations that answered. If some requests fail,
+  fewer stand behind the newest hours; under three quarters of the usual PM2.5
+  stations, the hour has no AQI.
 - The inputs are what OpenAQ had at that moment. Late readings are used for
   outcomes and never to redo a forecast.
