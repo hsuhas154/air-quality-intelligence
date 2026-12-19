@@ -226,8 +226,8 @@ docker compose exec -T db psql -U aqi -d air_quality < sql/schema.sql
 Then, in order:
 
 ```bash
-python scripts/ingest_openaq.py --days 90
-python scripts/ingest_weather.py --days 90
+python scripts/ingest_openaq.py --dataset study
+python scripts/ingest_weather.py --dataset study
 python scripts/calculate_daily_aqi.py
 python scripts/run_eda.py
 python scripts/evaluate_horizon_forecast.py

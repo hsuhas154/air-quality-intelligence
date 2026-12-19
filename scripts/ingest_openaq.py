@@ -26,8 +26,10 @@ from air_quality_intelligence.ingestion.openaq import (
     fetch_sensor_measurements,
 )
 
-# Threads share one rate limit, so more of them would only wait longer.
-WORKERS = 6
+# A page of measurements takes about fifteen seconds to come back, so this many
+# at once is what it takes to use the sixty requests a minute OpenAQ allows.
+# They share one clock, so they never exceed it.
+WORKERS = 15
 
 
 def stored_feeds(engine: Engine) -> set[tuple[int, str]]:

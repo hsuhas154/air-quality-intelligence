@@ -363,7 +363,7 @@ def result_panels(artifacts: Artifacts) -> list[Panel]:
     """Each evaluation, in the order the page offers them.
 
     Cross-validation comes first because it carries the most observations;
-    the holdout last, because it was read twice and resolves least.
+    the holdout last, because it has been read three times and resolves least.
     """
 
     panels: list[Panel] = []
