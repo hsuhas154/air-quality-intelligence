@@ -98,7 +98,11 @@ def test_the_overlap_figure_puts_both_series_on_one_fractional_scale():
     )
 
     assert figure.layout.yaxis.tickformat == ".0%"
-    assert len(figure.data) == 2
+    assert [trace.name for trace in figure.data] == [
+        "Window overlap",
+        "AQI autocorrelation, Bengaluru",
+        "AQI autocorrelation, Delhi",
+    ]
 
 
 # ---------------------------------------------------------------------------

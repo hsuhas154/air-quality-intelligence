@@ -92,9 +92,11 @@ def _base(figure: go.Figure, palette: dict, height: int = 380) -> go.Figure:
 def window_overlap_figure(table: pd.DataFrame, dark: bool = False) -> go.Figure:
     """Autocorrelation against window overlap, on one shared 0 to 1 scale.
 
-    Both series are fractions, so they belong on the same axis. Giving them
+    Every series is a fraction, so they belong on the same axis. Giving them
     separate scales would let any pair of curves be made to look aligned,
-    which is exactly the claim the figure is supposed to test.
+    which is exactly the claim the figure is supposed to test. The cities
+    take the same colours as in the history chart, and the overlap, which is
+    arithmetic rather than a measurement, is neutral.
     """
 
     palette = theme(dark)
@@ -106,20 +108,29 @@ def window_overlap_figure(table: pd.DataFrame, dark: bool = False) -> go.Figure:
             y=table["window_overlap"],
             name="Window overlap",
             mode="lines",
-            line={"width": 2, "color": palette["series"][1], "dash": "dot"},
+            line={"width": 2, "color": palette["neutral"], "dash": "dot"},
             hovertemplate="%{x}h ahead<br>windows share %{y:.0%}<extra></extra>",
         )
     )
-    figure.add_trace(
-        go.Scatter(
-            x=table["horizon"],
-            y=table["autocorrelation"],
-            name="AQI autocorrelation",
-            mode="lines",
-            line={"width": 2, "color": palette["series"][0]},
-            hovertemplate="%{x}h ahead<br>correlation %{y:.3f}<extra></extra>",
+
+    prefix = "autocorrelation_"
+    columns = sorted(column for column in table.columns if column.startswith(prefix))
+
+    for index, column in enumerate(columns):
+        city = column.removeprefix(prefix)
+        figure.add_trace(
+            go.Scatter(
+                x=table["horizon"],
+                y=table[column],
+                name=f"AQI autocorrelation, {city}",
+                mode="lines",
+                line={
+                    "width": 2,
+                    "color": palette["series"][index % len(palette["series"])],
+                },
+                hovertemplate="correlation %{y:.3f}<extra>" + city + "</extra>",
+            )
         )
-    )
 
     figure.add_vline(
         x=24,

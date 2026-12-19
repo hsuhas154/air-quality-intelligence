@@ -143,16 +143,14 @@ def window_overlap_table(
     excellent doing it.
 
     Overlap is not the whole story, and the table shows where it stops. At
-    h=24 the windows share nothing, yet the AQI is still autocorrelated at
-    about 0.79 on the 91-day data. That residual is atmospheric persistence,
-    which is why persistence is a serious baseline at 24 hours. An earlier
-    reading of this table concluded the reverse, that the autocorrelation was
-    overlap and nothing else; that came from the 30-day data and a wrong AQI,
-    and is withdrawn in analysis/horizon.py.
+    h=24 the windows share nothing, yet within each city the AQI is still
+    autocorrelated: 0.76 in Bengaluru and 0.69 in Delhi on the 91-day data.
+    That is why persistence is a serious baseline at 24 hours.
 
-    Autocorrelation is pooled across cities by concatenating the paired
-    observations rather than averaging each city's coefficient, which would
-    weight a city by nothing more than having been included.
+    Each city has its own column and there is no pooled one. Until December
+    2026 the two were pooled, which gave 0.79, higher than either city.
+    Delhi's AQI sits well above Bengaluru's, and mixing two levels makes any
+    pair of hours look related just by coming from the same city.
     """
 
     horizons = list(horizons) if horizons is not None else list(range(1, 49))
@@ -162,8 +160,7 @@ def window_overlap_table(
     rows = []
 
     for horizon in horizons:
-        pooled_now: list[np.ndarray] = []
-        pooled_later: list[np.ndarray] = []
+        paired = 0
         row: dict[str, object] = {
             "horizon": horizon,
             "window_overlap": max(0.0, (AVERAGING_HOURS - horizon) / AVERAGING_HOURS),
@@ -184,20 +181,9 @@ def window_overlap_table(
             row[f"autocorrelation_{city}"] = float(
                 pair["now"].corr(pair["later"])
             )
-            pooled_now.append(pair["now"].to_numpy())
-            pooled_later.append(pair["later"].to_numpy())
+            paired += len(pair)
 
-        if pooled_now:
-            now = np.concatenate(pooled_now)
-            later = np.concatenate(pooled_later)
-            row["autocorrelation"] = (
-                float(np.corrcoef(now, later)[0, 1]) if now.size >= 3 else np.nan
-            )
-            row["n"] = int(now.size)
-        else:
-            row["autocorrelation"] = np.nan
-            row["n"] = 0
-
+        row["n"] = paired
         rows.append(row)
 
     return pd.DataFrame(rows)
@@ -426,7 +412,7 @@ def _gain_headline(label: str, frame: pd.DataFrame, model: str) -> Headline | No
 
 
 def headline_figures(artifacts: Artifacts) -> list[Headline]:
-    """The four numbers the page leads with, computed rather than typed in.
+    """The numbers the page leads with, computed rather than typed in.
 
     Every value comes from the committed outputs through the same code as the
     tables, so a rerun that moves a number moves it here too.
@@ -447,18 +433,6 @@ def headline_figures(artifacts: Artifacts) -> list[Headline]:
         headlines.append(_gain_headline("SARIMA against persistence, 24h", frame, "sarima"))
         headlines.append(
             _gain_headline("Random Forest against persistence, 24h", frame, "random_forest")
-        )
-
-    if artifacts.features is not None and not artifacts.features.empty:
-        table = window_overlap_table(artifacts.features, [AVERAGING_HOURS])
-        correlation = float(table["autocorrelation"].iloc[0])
-        headlines.append(
-            Headline(
-                label="AQI autocorrelation at 24h",
-                value=f"{correlation:.2f}",
-                detail="The averaging windows share no hours at 24h, so this is "
-                "the atmosphere's own persistence.",
-            )
         )
 
     return [headline for headline in headlines if headline is not None]

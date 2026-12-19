@@ -157,34 +157,42 @@ with horizon_tab:
 
         st.plotly_chart(window_overlap_figure(overlap, DARK), **CHART)
 
-        at_24 = overlap.loc[overlap["horizon"] == 24]
-        correlation = float(at_24["autocorrelation"].iloc[0]) if len(at_24) else float("nan")
+        prefix = "autocorrelation_"
+        cities = {
+            column: column.removeprefix(prefix)
+            for column in overlap.columns
+            if column.startswith(prefix)
+        }
+        at_24 = overlap.loc[overlap["horizon"] == 24].iloc[0]
+        remaining = " and ".join(
+            f"**{at_24[column]:.2f}** in {city}" for column, city in cities.items()
+        )
 
         st.markdown(
             f"**Overlap is only half of it.** At 24 hours the windows share "
-            f"nothing, and the AQI is still autocorrelated at **{correlation:.2f}**. "
-            "That residual is the atmosphere's own persistence: weather regimes "
-            "last longer than a day. It makes persistence a genuinely strong "
-            "baseline at 24 hours rather than a straw man."
+            f"nothing, and the AQI is still autocorrelated: {remaining}. Air "
+            "quality changes slowly, over days rather than hours. That makes "
+            "persistence a genuinely strong baseline at 24 hours rather than a "
+            "straw man."
         )
 
         with st.expander("Table view"):
+            labels = {column: f"Autocorrelation, {city}" for column, city in cities.items()}
+            number = st.column_config.NumberColumn(format="%.3f")
             st.dataframe(
-                overlap[["horizon", "window_overlap", "autocorrelation", "n"]].rename(
+                overlap[["horizon", "window_overlap", *cities, "n"]].rename(
                     columns={
                         "horizon": "Horizon (h)",
                         "window_overlap": "Window overlap",
-                        "autocorrelation": "Autocorrelation, both cities",
                         "n": "Paired hours",
+                        **labels,
                     }
                 ),
                 width="stretch",
                 hide_index=True,
                 column_config={
-                    "Window overlap": st.column_config.NumberColumn(format="%.3f"),
-                    "Autocorrelation, both cities": st.column_config.NumberColumn(
-                        format="%.3f"
-                    ),
+                    "Window overlap": number,
+                    **dict.fromkeys(labels.values(), number),
                 },
             )
 

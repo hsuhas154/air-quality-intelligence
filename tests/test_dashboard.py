@@ -137,39 +137,34 @@ def test_autocorrelation_is_measured_at_the_true_time_offset():
 
     table = window_overlap_table(frame, [period])
 
-    assert table["autocorrelation"].iloc[0] == pytest.approx(1.0, abs=1e-6)
+    assert table["autocorrelation_Delhi"].iloc[0] == pytest.approx(1.0, abs=1e-6)
 
 
 def test_autocorrelation_falls_away_as_the_horizon_grows():
     table = window_overlap_table(features(), [1, 12, 24, 48])
-    values = table["autocorrelation"].to_numpy()
+    values = table["autocorrelation_Delhi"].to_numpy()
 
     assert np.all(np.diff(values) <= 1e-9)
 
 
-def test_each_city_is_reported_as_well_as_the_pool():
-    table = window_overlap_table(features(), [6])
+def test_cities_are_never_pooled_into_one_correlation():
+    """Two unrelated series at different levels look correlated when pooled.
 
-    assert "autocorrelation_Delhi" in table.columns
-    assert "autocorrelation_Bengaluru" in table.columns
-    assert "autocorrelation" in table.columns
+    Each city here is pure noise, so nothing at one hour says anything about
+    the next day. Pooled, the gap between the cities alone gives a correlation
+    near 0.9, which is how 0.79 came to be quoted when neither city was above
+    0.76.
+    """
+    noise = np.random.default_rng(0)
+    frame = features(hours=600)
+    level = frame["city"].map({"Delhi": 200.0, "Bengaluru": 100.0})
+    frame["hourly_aqi"] = level + noise.normal(0, 15, len(frame))
+    row = window_overlap_table(frame, [24]).iloc[0]
 
-
-def test_pooling_concatenates_observations_rather_than_averaging_coefficients():
-    """Averaging each city's r would weight a city by nothing more than
-    having been included, regardless of how much data it brought."""
-    long_city = features(hours=480, cities=("Delhi",))
-    short_city = features(hours=72, cities=("Bengaluru",))
-    frame = pd.concat([long_city, short_city], ignore_index=True)
-
-    table = window_overlap_table(frame, [6])
-    row = table.iloc[0]
-    mean_of_coefficients = np.mean(
-        [row["autocorrelation_Delhi"], row["autocorrelation_Bengaluru"]]
-    )
-
-    assert row["n"] > len(short_city)
-    assert row["autocorrelation"] != pytest.approx(mean_of_coefficients, abs=1e-12)
+    assert "autocorrelation" not in row.index
+    assert abs(row["autocorrelation_Delhi"]) < 0.15
+    assert abs(row["autocorrelation_Bengaluru"]) < 0.15
+    assert row["n"] == 2 * (600 - 24)
 
 
 def test_a_city_too_short_to_correlate_is_nan_not_an_error():
@@ -313,7 +308,6 @@ def test_headline_figures_are_computed_from_the_outputs():
 
     assert headlines["SARIMA against persistence, 24h"].value == f"{sarima['gain']:+.2f} AQI points"
     assert f"{sarima['ci_low']:+.2f}" in headlines["SARIMA against persistence, 24h"].detail
-    assert "AQI autocorrelation at 24h" in headlines
 
 
 def test_headlines_skip_what_the_outputs_do_not_have():

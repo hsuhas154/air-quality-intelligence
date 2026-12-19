@@ -5,14 +5,18 @@ less than 24 hours apart therefore share most of their observations, which
 makes the persistence baseline extremely strong at short horizons for
 arithmetic rather than atmospheric reasons.
 
-Measured on the 91-day corrected dataset, pooled across cities:
+corr(AQI_t, AQI_t+h) within each city, on the 91-day corrected dataset:
 
-    horizon   corr(AQI_t, AQI_t+h)   window overlap
-    1h        0.999                  96%
-    6h        0.976                  75%
-    12h       0.924                  50%
-    18h       0.860                  25%
-    24h       0.793                   0%
+    horizon   Bengaluru   Delhi   window overlap
+    1h        0.998       0.999   96%
+    6h        0.974       0.964   75%
+    12h       0.920       0.887   50%
+    18h       0.845       0.792   25%
+    24h       0.760       0.693    0%
+
+Until December 2026 this table pooled the two cities and read 0.793 at 24h,
+higher than either. Delhi's AQI sits well above Bengaluru's, and pooling two
+levels adds correlation that has nothing to do with time.
 
 An earlier version of this docstring recorded 0.783 at 12h, 0.459 at 18h and
 **-0.085 at 24h**, and concluded that the autocorrelation tracked the overlap
@@ -25,11 +29,9 @@ hold, so it is withdrawn here rather than left standing.
 What the corrected numbers say is more interesting. Overlap does inflate the
 apparent skill at short horizons, which is why beating persistence below 24
 hours proves nothing. But at 24 hours the windows share no observations at
-all and the AQI is still autocorrelated at 0.79. That residual is real
-atmospheric persistence: weather regimes outlast a day. It is why persistence
-is a serious baseline at 24 hours rather than a straw man, and why a model
-that extrapolates the trend can beat it while a feature-rich regressor does
-not.
+all and the AQI is still autocorrelated at 0.69 to 0.76. Air quality changes
+over days rather than hours, which is why persistence is a serious baseline
+at 24 hours rather than a straw man.
 
 This module targets horizons at or beyond 18 hours. The 24-hour horizon also
 matches what CPCB publishes operationally.
