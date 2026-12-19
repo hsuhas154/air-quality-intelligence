@@ -120,7 +120,7 @@ def measurement_frame(rows):
 def test_mislabelled_co_is_corrected_inside_the_pipeline():
     """The correction existed but nothing called it.
 
-    A CO reading of 0.48 labelled ppb is 0.55 mg/m3 once the label is
+    A CO reading of 0.48 labelled ppb is 0.48 mg/m3 once the label is
     corrected. Taken literally it is 0.00055 mg/m3, three orders of magnitude
     below the global background.
     """
@@ -128,7 +128,7 @@ def test_mislabelled_co_is_corrected_inside_the_pipeline():
 
     result = _normalize_measurement_units(frame)
 
-    assert result.loc[0, "value"] == pytest.approx(0.55, abs=0.01)
+    assert result.loc[0, "value"] == pytest.approx(0.48)
     assert result.loc[0, "unit"] == "mg/m³"
 
 

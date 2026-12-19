@@ -15,8 +15,6 @@ CANONICAL_UNITS = {
 
 
 PPB_TO_UG_M3 = {
-    "no2": 1.88,
-    "so2": 2.62,
     "o3": 1.96,
 }
 
@@ -39,17 +37,26 @@ def _normalize_unit(unit: str) -> str:
 
 # Known provider unit-label corrections.
 #
-# OpenAQ exposes the CPCB CO feed with a "ppb" unit label, but the values it
-# carries are ppm magnitudes. Station 17 sensor 12234782 reports CO around
-# 0.45 to 0.48 over the sampled window. Interpreted as ppb that is 0.00055
-# mg/m3, roughly three orders of magnitude below any ambient CO ever measured.
-# Interpreted as ppm it is 0.55 mg/m3, which is an ordinary urban reading.
+# Until late 2026 OpenAQ labelled the CPCB NO2, SO2 and CO feeds "ppb". They
+# were never ppb. CPCB reports NO2 and SO2 in ug/m3 and CO in mg/m3, and that
+# is what the numbers were.
 #
-# NO2 and SO2 from the same stations are labelled ppb and their magnitudes are
-# consistent with ppb (NO2 13.3 ppb -> 25 ug/m3, SO2 12.9 ppb -> 34 ug/m3),
-# so the mislabelling is specific to CO rather than general to the feed.
+# In December 2026 OpenAQ relabelled the same sensors. On 11 stations in Delhi
+# and Bengaluru, every stored NO2 and SO2 reading equals today's ug/m3 reading
+# exactly, and every stored CO reading is exactly a thousandth of today's
+# ug/m3 one. See results/experiments/openaq_unit_labels_2026-12-19.txt.
+#
+# The earlier entry here read CO as ppm and left NO2 and SO2 as ppb, because
+# the magnitudes looked plausible that way. They did, and it was wrong: NO2
+# came out 1.88 times too high, SO2 2.62 times and CO 1.145 times. A plausible
+# magnitude cannot tell two units apart when the factor between them is small.
+#
+# Only the old labels are listed, so data fetched with the new ones passes
+# through untouched and both give the same concentration.
 PROVIDER_UNIT_CORRECTIONS: dict[tuple[str, str], str] = {
-    ("co", "ppb"): "ppm",
+    ("no2", "ppb"): "µg/m³",
+    ("so2", "ppb"): "µg/m³",
+    ("co", "ppb"): "mg/m³",
 }
 
 
@@ -132,12 +139,6 @@ def normalize_concentration(
     if pollutant in PPB_TO_UG_M3 and unit == "ppb":
         return (
             value * PPB_TO_UG_M3[pollutant],
-            canonical_unit,
-        )
-
-    if pollutant == "co" and unit == "ppb":
-        return (
-            value * PPB_TO_MG_M3_CO,
             canonical_unit,
         )
 

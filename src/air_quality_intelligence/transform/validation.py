@@ -3,9 +3,12 @@
 Unit normalization can only be as correct as the unit label supplied by the
 data provider. If a provider mislabels a feed, the conversion is applied
 faithfully and produces a value that is arithmetically correct and physically
-impossible. That is not hypothetical here: one station family reported CO in
-"ppb" when the readings were plainly ppm, which put every CO value three
-orders of magnitude low.
+impossible. That is not hypothetical here: the CPCB gas feeds carried a wrong
+"ppb" label until late 2026, and taking it at face value put every CO value
+three orders of magnitude low.
+
+What this cannot catch is a wrong label whose factor is small. NO2 read as ppb
+when it was ug/m3 came out 1.88 times too high and looked entirely ordinary.
 
 This module is the backstop. After normalization, every concentration is
 checked against a range it must fall inside if the unit label was right.

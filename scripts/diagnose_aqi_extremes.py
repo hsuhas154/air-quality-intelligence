@@ -245,8 +245,8 @@ def main() -> None:
 
     show("CO feed, by city and reported unit", co_feed)
     print()
-    print("  Readings labelled ppb are corrected to ppm before conversion.")
-    print("  As ppm, a median near 0.5 is ordinary urban air and a median")
+    print("  Readings labelled ppb are mg/m3 under a wrong label, and read as such.")
+    print("  In mg/m3, a median near 0.5 is ordinary urban air and a median")
     print("  near 0.03 is below the global atmospheric background.")
 
     show(

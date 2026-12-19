@@ -1,0 +1,29 @@
+What units the CPCB gas feeds were in, 19 December 2026.
+
+The study's measurements were stored in September 2026, when OpenAQ labelled
+the NO2, SO2 and CO feeds of CPCB stations "ppb". By December it labelled the
+same sensors ug/m3. The same readings, matched on station, pollutant and
+timestamp, stored against served today. Ratio is today over stored.
+
+Stations 17 and 235, Delhi, 1 to 4 August 2026:
+
+  pollutant  stored label  label now  readings  ratio min  ratio max
+  no2        ppb           ug/m3           505        1.0        1.0
+  so2        ppb           ug/m3           508        1.0        1.0
+  co         ppb           ug/m3           498     1000.0     1000.0
+  o3, pm10   ug/m3         ug/m3           880        1.0        1.0
+
+Nine more stations, 20 to 22 August 2026: four per city drawn by a hash of
+the station number, and Peenya, added on purpose.
+
+  City Railway Station, Hombegowda Nagar, Jigani, Silk Board (KSPCB) and
+  Peenya (CPCB) in Bengaluru; Dr. Karni Singh Shooting Range and Rohini
+  (DPCC), North Campus (IMD) and Ved Vihar-Loni (UPPCB) in Delhi.
+
+  no2  1520 readings, every ratio exactly 1
+  so2  1354 readings, every ratio exactly 1 (North Campus reports none)
+  co   1459 readings, every ratio exactly 1000
+
+So NO2 and SO2 were ug/m3 all along and CO was mg/m3. The study converted
+them as ppb, ppb and ppm, which made them 1.88, 2.62 and 1.145 times too
+high.

@@ -30,13 +30,15 @@ def test_order_of_magnitude_unit_error_is_caught():
         check_plausible("co", 0.00095)
 
 
-def test_openaq_co_ppb_label_is_corrected_to_ppm():
-    assert correct_reported_unit("co", "ppb") == "ppm"
+def test_the_openaq_ppb_labels_are_corrected():
+    assert correct_reported_unit("co", "ppb") == "mg/m³"
+    assert correct_reported_unit("no2", "ppb") == "µg/m³"
+    assert correct_reported_unit("so2", "ppb") == "µg/m³"
 
 
-def test_other_pollutants_keep_their_reported_unit():
-    assert correct_reported_unit("no2", "ppb") == "ppb"
-    assert correct_reported_unit("so2", "ppb") == "ppb"
+def test_correct_labels_are_left_alone():
+    assert correct_reported_unit("no2", "µg/m³") == "µg/m³"
+    assert correct_reported_unit("o3", "ppb") == "ppb"
     assert correct_reported_unit("pm25", "µg/m³") == "µg/m³"
 
 
