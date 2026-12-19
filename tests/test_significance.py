@@ -1,14 +1,32 @@
 """The paired comparison, and the dependence it is built to respect."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from air_quality_intelligence.analysis.significance import (
-    DEFAULT_BLOCK_HOURS,
+    clock_block_interval,
     compare_to_baseline,
     format_comparison,
-    moving_block_bootstrap,
 )
+
+
+def hourly(count):
+    return pd.date_range("2026-07-01", periods=count, freq="h", tz="UTC")
+
+
+def interval(differences, block_hours=24, hours=None, **kwargs):
+    """The interval alone, on consecutive hours unless told otherwise."""
+    hours = hourly(len(differences)) if hours is None else hours
+    return clock_block_interval(differences, hours, block_hours=block_hours, **kwargs)[:2]
+
+
+def compare(actual, model, baseline, model_name, hours=None, horizon=0):
+    """One city on consecutive hours. Horizon 0 makes a block 24 hours."""
+    hours = hourly(len(actual)) if hours is None else hours
+    return compare_to_baseline(
+        actual, model, baseline, hours=hours, horizon=horizon, model_name=model_name
+    )
 
 
 def rng(seed=0):
@@ -23,7 +41,7 @@ def rng(seed=0):
 def test_a_clear_gain_gives_an_interval_above_zero():
     differences = np.full(500, 2.0) + rng().normal(0, 0.1, 500)
 
-    low, high = moving_block_bootstrap(differences)
+    low, high = interval(differences)
 
     assert low > 0
     assert low < 2.0 < high
@@ -32,7 +50,7 @@ def test_a_clear_gain_gives_an_interval_above_zero():
 def test_no_gain_gives_an_interval_spanning_zero():
     differences = rng().normal(0, 1.0, 500)
 
-    low, high = moving_block_bootstrap(differences)
+    low, high = interval(differences)
 
     assert low < 0 < high
 
@@ -40,7 +58,7 @@ def test_no_gain_gives_an_interval_spanning_zero():
 def test_a_loss_gives_an_interval_below_zero():
     differences = np.full(500, -3.0) + rng().normal(0, 0.1, 500)
 
-    _, high = moving_block_bootstrap(differences)
+    _, high = interval(differences)
 
     assert high < 0
 
@@ -55,8 +73,8 @@ def test_block_resampling_is_wider_than_treating_hours_as_independent():
     noise = rng(1).normal(0, 1.0, 2000)
     autocorrelated = np.convolve(noise, np.ones(48) / 48, mode="same")
 
-    blocked = moving_block_bootstrap(autocorrelated, block_hours=48)
-    independent = moving_block_bootstrap(autocorrelated, block_hours=1)
+    blocked = interval(autocorrelated, block_hours=48)
+    independent = interval(autocorrelated, block_hours=1)
 
     assert (blocked[1] - blocked[0]) > (independent[1] - independent[0])
 
@@ -64,7 +82,7 @@ def test_block_resampling_is_wider_than_treating_hours_as_independent():
 def test_the_interval_is_deterministic_for_a_given_seed():
     differences = rng(2).normal(0.5, 1.0, 400)
 
-    assert moving_block_bootstrap(differences, seed=7) == moving_block_bootstrap(
+    assert interval(differences, seed=7) == interval(
         differences, seed=7
     )
 
@@ -72,24 +90,49 @@ def test_the_interval_is_deterministic_for_a_given_seed():
 def test_non_finite_differences_are_dropped():
     differences = np.array([1.0, np.nan, 1.0, np.inf, 1.0] * 50)
 
-    low, high = moving_block_bootstrap(differences)
+    low, high = interval(differences)
 
     assert low == pytest.approx(1.0)
     assert high == pytest.approx(1.0)
 
 
-def test_degenerate_inputs_do_not_raise():
-    assert np.isnan(moving_block_bootstrap(np.array([]))[0])
-    assert moving_block_bootstrap(np.array([3.0])) == (3.0, 3.0)
+def test_too_little_data_gives_no_interval_rather_than_a_confident_one():
+    """One block has no spread to measure. A number there would be invented."""
+    assert clock_block_interval(np.array([]), hourly(0), block_hours=24)[2] == 0
+    assert np.isnan(interval(np.array([]))[0])
+    assert np.isnan(interval(np.array([3.0]))[0])
+    assert np.isnan(interval(np.full(10, 1.0), block_hours=1000)[0])
+
+    result = compare(np.zeros(10), np.zeros(10), np.ones(10), model_name="tiny")
+    assert not result.significant
+    assert result.verdict.startswith("not resolved")
 
 
-def test_a_block_longer_than_the_series_is_clamped():
-    differences = np.full(10, 1.0)
+def test_a_second_city_at_the_same_hours_adds_no_blocks():
+    """Two cities reporting one weather system are one event, not two.
 
-    low, high = moving_block_bootstrap(differences, block_hours=1000)
+    The published method counted rows, so copying a city halved the evidence
+    needed. Here the copy changes nothing.
+    """
+    noise = rng(1).normal(0.3, 1.0, 600)
+    one = clock_block_interval(noise, hourly(600), block_hours=42)
+    both = clock_block_interval(
+        np.concatenate([noise, noise]), hourly(600).append(hourly(600)), block_hours=42
+    )
 
-    assert low == pytest.approx(1.0)
-    assert high == pytest.approx(1.0)
+    assert both == pytest.approx(one)
+
+
+def test_blocks_follow_the_clock_and_not_the_order_of_rows():
+    noise = np.convolve(rng(3).normal(0, 1, 600), np.ones(24) / 24, mode="same")
+    order = rng(4).permutation(600)
+
+    assert interval(noise[order], hours=hourly(600)[order]) == pytest.approx(interval(noise))
+
+
+def test_each_difference_needs_its_hour():
+    with pytest.raises(ValueError, match="hour"):
+        clock_block_interval(np.ones(10), hourly(9), block_hours=24)
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +145,7 @@ def test_a_better_model_is_reported_as_better():
     baseline = actual + rng(4).normal(0, 10, 600)
     model = actual + rng(5).normal(0, 3, 600)
 
-    result = compare_to_baseline(actual, model, baseline, model_name="sarima")
+    result = compare(actual, model, baseline, model_name="sarima")
 
     assert result.mae_difference > 0
     assert result.significant
@@ -114,7 +157,7 @@ def test_an_identical_model_is_not_resolved_rather_than_declared_equal():
     actual = rng(6).normal(100, 20, 600)
     baseline = actual + rng(7).normal(0, 8, 600)
 
-    result = compare_to_baseline(actual, baseline.copy(), baseline, model_name="copy")
+    result = compare(actual, baseline.copy(), baseline, model_name="copy")
 
     assert result.mae_difference == pytest.approx(0.0)
     assert not result.significant
@@ -126,7 +169,7 @@ def test_a_real_gap_can_go_unresolved_when_blocks_are_few():
 
     Four 24-hour blocks whose gains alternate in sign: the model is worse on
     average, but no four blocks can establish it. This is the holdout's
-    situation. 451 observations give 19 blocks, and at that size even
+    situation: its 451 rows are about six blocks, and at that size even
     climatology's 29 percent deficit does not clear the interval. Reporting
     that as "indistinguishable from persistence" would be a false claim
     about climatology rather than a true one about the test.
@@ -135,7 +178,7 @@ def test_a_real_gap_can_go_unresolved_when_blocks_are_few():
     baseline_error = np.full(96, 30.0)
     model_error = baseline_error - gains
 
-    result = compare_to_baseline(
+    result = compare(
         np.zeros(96), model_error, baseline_error, model_name="weak"
     )
 
@@ -149,7 +192,7 @@ def test_the_effective_block_count_is_reported():
     actual = rng(23).normal(100, 20, 451)
     baseline = actual + rng(24).normal(0, 8, 451)
 
-    result = compare_to_baseline(actual, baseline.copy(), baseline, model_name="copy")
+    result = compare(actual, baseline.copy(), baseline, model_name="copy")
 
     assert result.block_hours == 24
     assert result.effective_blocks == 19
@@ -160,7 +203,7 @@ def test_a_worse_model_is_reported_as_worse():
     baseline = actual + rng(9).normal(0, 3, 600)
     model = actual + rng(10).normal(0, 12, 600)
 
-    result = compare_to_baseline(actual, model, baseline, model_name="noisy")
+    result = compare(actual, model, baseline, model_name="noisy")
 
     assert result.mae_difference < 0
     assert result.verdict == "worse"
@@ -180,7 +223,7 @@ def test_winning_on_average_while_losing_more_often_is_visible():
     model_error[::10] = 0.5
 
     actual = np.zeros(400)
-    result = compare_to_baseline(
+    result = compare(
         actual, model_error, baseline_error, model_name="spiky"
     )
 
@@ -195,7 +238,7 @@ def test_rows_either_model_could_not_predict_are_dropped_from_both():
     model = actual + 0.5
     model[:50] = np.nan
 
-    result = compare_to_baseline(actual, model, baseline, model_name="partial")
+    result = compare(actual, model, baseline, model_name="partial")
 
     assert result.n == 50
     assert result.baseline_mae == pytest.approx(1.0)
@@ -205,12 +248,18 @@ def test_rows_either_model_could_not_predict_are_dropped_from_both():
 def test_nothing_usable_returns_none():
     actual = np.full(10, np.nan)
 
-    assert compare_to_baseline(actual, actual, actual, model_name="empty") is None
+    assert compare(actual, actual, actual, model_name="empty") is None
 
 
-def test_the_default_block_matches_the_averaging_window():
-    """24 hours, because that is the window the AQI is averaged over."""
-    assert DEFAULT_BLOCK_HOURS == 24
+def test_the_block_spans_the_averaging_window_and_the_horizon():
+    """Errors less than h + 24 hours apart share observations."""
+    actual = rng(14).normal(100, 20, 600)
+    baseline = actual + rng(15).normal(0, 8, 600)
+
+    for horizon, blocks in ((18, 15), (24, 13)):
+        result = compare(actual, actual, baseline, model_name="m", horizon=horizon)
+        assert result.block_hours == horizon + 24
+        assert result.effective_blocks == blocks
 
 
 def test_the_formatted_line_carries_the_interval_and_the_win_rate():
@@ -219,7 +268,7 @@ def test_the_formatted_line_carries_the_interval_and_the_win_rate():
     model = actual + rng(13).normal(0, 4, 300)
 
     line = format_comparison(
-        compare_to_baseline(actual, model, baseline, model_name="sarima")
+        compare(actual, model, baseline, model_name="sarima")
     )
 
     assert "sarima" in line

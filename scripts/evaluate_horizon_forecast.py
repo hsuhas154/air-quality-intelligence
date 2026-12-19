@@ -378,10 +378,9 @@ def evaluate_horizon(
 
     print(
         "\n  Paired against persistence on the rows both predicted. The "
-        "interval is a\n  moving-block bootstrap of the mean gain: "
-        "consecutive hours of a 24-hour\n  rolling mean share most of their "
-        "observations, so treating them as\n  independent would claim more "
-        "confidence than the data supports."
+        "interval\n  resamples blocks of clock time, horizon + 24 hours long, "
+        "with both cities\n  together, because errors that close share "
+        "observations. See\n  docs/interval-method.md."
     )
 
     for name in models:
@@ -392,6 +391,8 @@ def evaluate_horizon(
             predictions[target].to_numpy(),
             predictions[name].to_numpy(),
             predictions["persistence"].to_numpy(),
+            hours=predictions["hour"],
+            horizon=horizon,
             model_name=name,
         )
 

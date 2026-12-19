@@ -20,6 +20,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from air_quality_intelligence.analysis.significance import clock_block_means
+
 NOMINAL = 0.95
 ACCEPTABLE = 0.93
 RESAMPLES = 1000
@@ -77,17 +79,7 @@ def row_interval(gains: np.ndarray, block: int, rng) -> tuple[float, float]:
 def clock_interval(sums, counts, block: int, rng, student: bool) -> tuple[float, float]:
     """Candidates B to D: blocks of clock hours, every city together."""
 
-    span = sums.size
-    needed = int(np.ceil(span / block))
-    wrap = np.arange(span + block) % span
-    total = np.concatenate([[0.0], np.cumsum(sums[wrap])])
-    number = np.concatenate([[0.0], np.cumsum(counts[wrap])])
-    block_sum = total[block : block + span] - total[:span]
-    block_count = number[block : block + span] - number[:span]
-    starts = rng.integers(0, span, (RESAMPLES, needed))
-    drawn = block_count[starts].sum(axis=1)
-    means = (block_sum[starts].sum(axis=1) / np.where(drawn > 0, drawn, np.nan))
-    means = means[np.isfinite(means)]
+    means = clock_block_means(sums, counts, block, RESAMPLES, rng)
 
     if not student:
         return tuple(np.quantile(means, [0.025, 0.975]))

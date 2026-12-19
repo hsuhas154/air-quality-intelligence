@@ -319,10 +319,9 @@ def main() -> None:
     print(f"  Random Forest wins {wins / len(predictions) * 100:.1f}% of observations")
 
     print(
-        "\nPaired against persistence, with a moving-block bootstrap of the "
-        "mean gain.\nConsecutive hours of a 24-hour rolling mean share most "
-        "of their observations,\nso an interval that treats them as "
-        "independent claims more than it should:"
+        "\nPaired against persistence. The interval resamples blocks of "
+        "clock time,\nhorizon + 24 hours long, with both cities together. "
+        "See docs/interval-method.md:"
     )
 
     for name in models:
@@ -333,6 +332,8 @@ def main() -> None:
             predictions[target].to_numpy(),
             predictions[name].to_numpy(),
             predictions["persistence"].to_numpy(),
+            hours=predictions["hour"],
+            horizon=HORIZON,
             model_name=name,
         )
 

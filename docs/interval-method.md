@@ -72,3 +72,39 @@ Fixed before the chosen method is run on the results.
 - Gains per fold are shown, because an average can come from a few days.
 - The models, the predictions and the folds are not touched. The holdout is
   not rerun; only the intervals on its saved predictions are recomputed.
+
+## Outcome of the choice
+
+`python scripts/check_interval_coverage.py`, 2,000 simulations per cell:
+
+```
+              layout                             scenario     A     B     C     D
+cross-validation 18h         gaussian, cities independent 80.8% 82.2% 87.3% 89.7%
+cross-validation 18h          gaussian, cities correlated 70.5% 80.8% 86.4% 88.8%
+cross-validation 18h      heavy tails, cities independent 78.7% 80.0% 85.5% 88.7%
+cross-validation 18h       heavy tails, cities correlated 68.2% 79.5% 85.8% 88.6%
+cross-validation 18h heavy tails, correlated, 96h regimes 54.6% 65.1% 74.2% 77.5%
+cross-validation 24h         gaussian, cities independent 78.5% 78.8% 87.6% 90.9%
+cross-validation 24h          gaussian, cities correlated 68.3% 77.9% 86.1% 89.1%
+cross-validation 24h      heavy tails, cities independent 78.7% 79.4% 86.2% 89.1%
+cross-validation 24h       heavy tails, cities correlated 67.5% 77.2% 86.1% 89.3%
+cross-validation 24h heavy tails, correlated, 96h regimes 58.1% 68.8% 78.8% 82.2%
+         holdout 24h         gaussian, cities independent 75.8% 72.4% 78.6% 87.2%
+         holdout 24h          gaussian, cities correlated 61.9% 71.0% 77.2% 86.7%
+         holdout 24h      heavy tails, cities independent 74.5% 71.4% 77.1% 86.0%
+         holdout 24h       heavy tails, cities correlated 64.6% 72.8% 78.3% 87.2%
+         holdout 24h heavy tails, correlated, 96h regimes 48.9% 55.9% 65.1% 76.2%
+
+Chosen by the rule in docs/interval-method.md: D
+```
+
+No candidate reaches 93 percent everywhere, so the second part of the rule
+applies and picks **D**, whose worst coverage is 88.6 percent.
+
+Two things follow, and both belong beside every interval the project quotes:
+
+- The intervals published until now were labelled 95 percent and contained
+  the truth 67 to 81 percent of the time on the cross-validation layouts.
+- D is better, not perfect: about 89 to 91 percent on cross-validation and 86
+  to 87 on the holdout. Under weather regimes of 96 hours it drops to 78 to
+  82. An interval that only just excludes zero is weak evidence.

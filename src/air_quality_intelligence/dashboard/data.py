@@ -220,6 +220,7 @@ def comparisons(
     if baseline not in predictions.columns:
         return []
 
+    horizon = int(target.removeprefix("target_aqi_").removesuffix("h"))
     results = []
 
     for name in MODEL_ORDER:
@@ -230,6 +231,8 @@ def comparisons(
             predictions[target].to_numpy(),
             predictions[name].to_numpy(),
             predictions[baseline].to_numpy(),
+            hours=predictions["hour"],
+            horizon=horizon,
             model_name=name,
         )
 

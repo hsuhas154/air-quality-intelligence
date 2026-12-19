@@ -3,14 +3,12 @@
 A model that scores better than persistence on 1,340 hourly observations has
 not necessarily beaten it. Two things make the naive reading wrong:
 
-Hourly forecast errors are not independent.
-    Consecutive hours of a 24-hour rolling mean share almost all their
-    observations, so a run of good hours is one event, not twenty-four
-    independent successes. Any test that assumes independent samples will
-    report a confidence it has not earned. That is why the interval here
-    comes from a moving-block bootstrap: resampling whole blocks of
-    consecutive hours keeps the dependence that treating hours as
-    independent would throw away.
+Forecast errors are not independent.
+    An error made at hour t with horizon h draws on observations from t-24 to
+    t+h, so two errors less than h + 24 hours apart share some of them. The
+    cities are scored at the same hours, and one weather system can move
+    both. So whole blocks of clock time are resampled, h + 24 hours long,
+    carrying every city's rows together.
 
 A mean difference hides its own distribution.
     A model can win on average while losing more often than it wins, if its
@@ -18,8 +16,11 @@ A mean difference hides its own distribution.
     questions: the interval says whether the average gain is real, the win
     rate says how often you would actually prefer it.
 
-Nothing here decides anything. It gives an interval and a rate, and leaves
-the reading to whoever is looking.
+The method was chosen on simulated data, by a rule written before it was run
+on any result: see docs/interval-method.md. In those simulations a nominal 95
+percent interval contained the truth about 89 percent of the time, against
+about 70 to 80 for the method it replaced, so a narrow pass is still weak
+evidence.
 """
 
 from __future__ import annotations
@@ -27,14 +28,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
+from scipy import stats
 
-# Length of a bootstrap block, in hours.
-#
-# The AQI is a 24-hour rolling mean, so two errors less than 24 hours apart
-# are computed from overlapping observations and cannot be treated as
-# independent draws. Resampling in 24-hour blocks keeps that dependence
-# inside the block, where it belongs.
-DEFAULT_BLOCK_HOURS = 24
+# The AQI is a mean over this many hours. A block spans it plus the forecast
+# horizon, which is how far apart two errors can be and still share data.
+AVERAGING_HOURS = 24
 
 DEFAULT_RESAMPLES = 2000
 DEFAULT_SEED = 42
@@ -69,11 +68,11 @@ class PairedComparison:
         A non-significant result is reported as "not resolved", never as
         "indistinguishable" or "no difference". Failing to reject is not
         evidence of equivalence, and here the distinction is not academic:
-        the holdout carries 451 observations, which is 19 blocks of 24
-        hours, and at that size even climatology's 29 percent deficit does
-        not clear the interval. Calling that "indistinguishable from
-        persistence" would be a false statement about climatology rather
-        than a true one about the test.
+        the holdout's 451 rows are 245 distinct hours, about six blocks, and
+        at that size even climatology's 29 percent deficit does not clear
+        the interval. Calling that "indistinguishable from persistence"
+        would be a false statement about climatology rather than a true one
+        about the test.
 
         The block count travels with the verdict so that a wide interval
         reads as what it is: too few independent units to resolve the
@@ -86,53 +85,86 @@ class PairedComparison:
         return f"not resolved, {self.effective_blocks} blocks"
 
 
-def moving_block_bootstrap(
+def clock_block_means(
+    sums: np.ndarray,
+    counts: np.ndarray,
+    block_hours: int,
+    resamples: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Resampled means from blocks of consecutive clock hours.
+
+    sums and counts give the total gain and the number of rows at every hour
+    of the span, zero where nothing was scored. Blocks wrap around the end,
+    so every hour is equally likely to be drawn, and each resample is a ratio
+    of totals because blocks differ in how many rows they hold.
+    """
+
+    span = sums.size
+    needed = int(np.ceil(span / block_hours))
+    wrap = np.arange(span + block_hours) % span
+    total = np.concatenate([[0.0], np.cumsum(sums[wrap])])
+    number = np.concatenate([[0.0], np.cumsum(counts[wrap])])
+    block_sum = total[block_hours : block_hours + span] - total[:span]
+    block_count = number[block_hours : block_hours + span] - number[:span]
+
+    starts = rng.integers(0, span, (resamples, needed))
+    drawn = block_count[starts].sum(axis=1)
+    means = block_sum[starts].sum(axis=1) / np.where(drawn > 0, drawn, np.nan)
+
+    return means[np.isfinite(means)]
+
+
+def clock_block_interval(
     differences: np.ndarray,
+    hours: pd.DatetimeIndex | pd.Series | np.ndarray,
     *,
-    block_hours: int = DEFAULT_BLOCK_HOURS,
+    block_hours: int,
     resamples: int = DEFAULT_RESAMPLES,
     seed: int = DEFAULT_SEED,
     alpha: float = 0.05,
-) -> tuple[float, float]:
-    """Percentile interval for the mean of a dependent series.
+) -> tuple[float, float, int]:
+    """Interval for the mean gain, and how many blocks stand behind it.
 
-    differences are per-observation, baseline error minus model error, so a
-    positive mean means the model is better.
+    differences are per row, baseline error minus model error, so a positive
+    mean means the model is better. Rows sharing an hour, one per city, are
+    always drawn together.
 
-    Blocks of consecutive observations are resampled with replacement and
-    concatenated to the original length. The interval that results is wider
-    than an independent bootstrap would give, and that extra width is the
-    honest part.
+    The half-width is the bootstrap standard error times a Student t value
+    with one degree of freedom fewer than there are blocks, because the plain
+    percentile interval is too narrow when blocks are few. With fewer than
+    two blocks there is nothing to estimate a spread from, and the interval
+    is NaN rather than a confident-looking number.
     """
 
     values = np.asarray(differences, dtype="float64")
-    values = values[np.isfinite(values)]
+    times = pd.DatetimeIndex(pd.to_datetime(np.asarray(hours), utc=True))
+
+    if len(times) != values.size:
+        raise ValueError("Each difference needs the hour it belongs to.")
+
+    usable = np.isfinite(values)
+    values, times = values[usable], times[usable]
 
     if values.size == 0:
-        return float("nan"), float("nan")
+        return float("nan"), float("nan"), 0
 
-    if values.size == 1:
-        return float(values[0]), float(values[0])
+    position = np.asarray((times - times.min()) // pd.Timedelta(hours=1), dtype="int64")
+    span = int(position.max()) + 1
+    sums = np.bincount(position, weights=values, minlength=span)
+    counts = np.bincount(position, minlength=span).astype("float64")
+    blocks = int(np.ceil((counts > 0).sum() / block_hours))
 
-    block = max(1, min(int(block_hours), values.size))
-    starts = values.size - block + 1
-    needed = int(np.ceil(values.size / block))
+    if blocks < 2:
+        return float("nan"), float("nan"), blocks
 
-    rng = np.random.default_rng(seed)
-    offsets = rng.integers(0, starts, size=(resamples, needed))
-
-    # Build every resample at once: each row is a set of block starts, and
-    # adding 0..block-1 to each start expands them into index runs.
-    index = (offsets[:, :, None] + np.arange(block)[None, None, :]).reshape(
-        resamples, -1
-    )[:, : values.size]
-
-    means = values[index].mean(axis=1)
-
-    return (
-        float(np.quantile(means, alpha / 2.0)),
-        float(np.quantile(means, 1.0 - alpha / 2.0)),
+    means = clock_block_means(
+        sums, counts, block_hours, resamples, np.random.default_rng(seed)
     )
+    reach = float(stats.t.ppf(1.0 - alpha / 2.0, blocks - 1) * means.std(ddof=1))
+    centre = float(values.mean())
+
+    return centre - reach, centre + reach, blocks
 
 
 def compare_to_baseline(
@@ -140,9 +172,10 @@ def compare_to_baseline(
     model: np.ndarray,
     baseline: np.ndarray,
     *,
+    hours: pd.DatetimeIndex | pd.Series | np.ndarray,
+    horizon: int,
     model_name: str,
     baseline_name: str = "persistence",
-    block_hours: int = DEFAULT_BLOCK_HOURS,
     resamples: int = DEFAULT_RESAMPLES,
     seed: int = DEFAULT_SEED,
 ) -> PairedComparison | None:
@@ -151,6 +184,11 @@ def compare_to_baseline(
     Rows where either prediction is missing are dropped from both, so the
     comparison stays paired. Scoring one model on rows the other could not
     predict is the arithmetic equivalent of changing the test set.
+
+    hours is when each forecast was made and horizon how many hours ahead it
+    looked. Both are required: together they decide which rows belong to the
+    same block, and leaving that to a default is how the cities came to be
+    counted as independent.
     """
 
     actual = np.asarray(actual, dtype="float64")
@@ -163,14 +201,14 @@ def compare_to_baseline(
         return None
 
     actual, model, baseline = actual[usable], model[usable], baseline[usable]
-
-    block = max(1, min(int(block_hours), int(usable.sum())))
+    times = pd.DatetimeIndex(pd.to_datetime(np.asarray(hours), utc=True))[usable]
+    block = horizon + AVERAGING_HOURS
     model_error = np.abs(actual - model)
     baseline_error = np.abs(actual - baseline)
     differences = baseline_error - model_error
 
-    low, high = moving_block_bootstrap(
-        differences, block_hours=block_hours, resamples=resamples, seed=seed
+    low, high, blocks = clock_block_interval(
+        differences, times, block_hours=block, resamples=resamples, seed=seed
     )
 
     return PairedComparison(
@@ -184,7 +222,7 @@ def compare_to_baseline(
         ci_high=high,
         win_rate=float((differences > 0).mean()),
         block_hours=block,
-        effective_blocks=int(np.ceil(differences.size / block)),
+        effective_blocks=blocks,
     )
 
 
