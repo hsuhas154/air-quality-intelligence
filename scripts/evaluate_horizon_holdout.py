@@ -36,10 +36,7 @@ from air_quality_intelligence.analysis.horizon import (
     build_matrices,
     model_feature_names,
 )
-from air_quality_intelligence.analysis.significance import (
-    compare_to_baseline,
-    format_comparison,
-)
+from air_quality_intelligence.analysis.significance import comparison_report
 from air_quality_intelligence.forecast.sarima import (
     DEFAULT_ORDERS,
     SEASONAL_ORDER,
@@ -324,21 +321,8 @@ def main() -> None:
         "See docs/interval-method.md:"
     )
 
-    for name in models:
-        if name == "persistence" or name not in predictions.columns:
-            continue
-
-        comparison = compare_to_baseline(
-            predictions[target].to_numpy(),
-            predictions[name].to_numpy(),
-            predictions["persistence"].to_numpy(),
-            hours=predictions["hour"],
-            horizon=HORIZON,
-            model_name=name,
-        )
-
-        if comparison is not None:
-            print(format_comparison(comparison, indent="  "))
+    for line in comparison_report(predictions, target, HORIZON, models, indent="  "):
+        print(line)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     summary.to_csv(OUTPUT_DIR / "horizon_holdout_results.csv", index=False)

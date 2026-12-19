@@ -239,6 +239,42 @@ def comparison_figure(frame: pd.DataFrame, dark: bool = False) -> go.Figure:
     return figure
 
 
+def fold_gain_figure(table: pd.DataFrame, dark: bool = False) -> go.Figure:
+    """Gain over persistence in each fold, one bar per city.
+
+    Bars, because each is an amount measured from zero and no interval is
+    claimed for a single fold.
+    """
+
+    palette = theme(dark)
+    figure = go.Figure()
+    cities = sorted(set(table.columns) - {"fold", "start", "end", "overall"})
+    periods = [
+        f"{row.start:%d %b} to<br>{row.end:%d %b}" for row in table.itertuples()
+    ]
+
+    for index, city in enumerate(cities):
+        figure.add_trace(
+            go.Bar(
+                x=periods,
+                y=table[city],
+                name=city,
+                marker={
+                    "color": palette["series"][index % len(palette["series"])],
+                    "cornerradius": 4,
+                },
+                hovertemplate="%{x}<br>gain %{y:+.2f} AQI points<extra>" + city + "</extra>",
+            )
+        )
+
+    figure.add_hline(y=0, line={"width": 1, "color": palette["muted"]})
+    figure.update_layout(barmode="group", bargap=0.35, bargroupgap=0.08)
+    figure.update_xaxes(title=None, type="category")
+    figure.update_yaxes(title="Gain in MAE, AQI points")
+
+    return _base(figure, palette, height=340)
+
+
 def history_figure(daily: pd.DataFrame, dark: bool = False) -> go.Figure:
     """Daily mean AQI per city."""
 

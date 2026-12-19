@@ -7,6 +7,7 @@ import pytest
 from air_quality_intelligence.analysis.significance import (
     clock_block_interval,
     compare_to_baseline,
+    comparison_report,
     format_comparison,
 )
 
@@ -274,3 +275,21 @@ def test_the_formatted_line_carries_the_interval_and_the_win_rate():
     assert "sarima" in line
     assert "wins" in line
     assert "[" in line and "]" in line
+
+
+def test_the_report_always_shows_each_city():
+    """An overall gain can belong to one city, and the output has to show it."""
+    actual = np.full(400, 100.0)
+    frame = pd.DataFrame(
+        {
+            "city": ["Delhi"] * 200 + ["Bengaluru"] * 200,
+            "hour": hourly(200).append(hourly(200)),
+            "target": actual,
+            "persistence": actual + 10.0,
+            "sarima": actual + np.r_[rng(1).normal(2, 0.5, 200), np.full(200, 10.0)],
+        }
+    )
+    report = "\n".join(comparison_report(frame, "target", 24, ("persistence", "sarima")))
+
+    assert report.index("All cities") < report.index("Bengaluru") < report.index("Delhi")
+    assert report.count("sarima") == 3

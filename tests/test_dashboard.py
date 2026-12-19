@@ -279,8 +279,10 @@ def test_daily_history_survives_a_frame_with_no_usable_aqi():
 
 from air_quality_intelligence.dashboard.data import (  # noqa: E402
     Artifacts,
+    city_comparison_table,
     display_comparison_table,
     display_coverage_table,
+    fold_gains,
     headline_figures,
     plain_verdict,
     result_panels,
@@ -295,7 +297,7 @@ def artifacts_with_results():
 
 
 def test_panels_come_in_a_fixed_order_with_the_holdout_last():
-    titles = [title for title, _ in result_panels(artifacts_with_results())]
+    titles = [panel.title for panel in result_panels(artifacts_with_results())]
     assert titles == ["Cross-validation, 24h", "Holdout, 24h"]
 
 
@@ -303,7 +305,8 @@ def test_headline_figures_are_computed_from_the_outputs():
     """The tiles must move when a rerun moves a number, so nothing is typed in."""
     artifacts = artifacts_with_results()
     headlines = {h.label: h for h in headline_figures(artifacts)}
-    frame = dict(result_panels(artifacts))["Cross-validation, 24h"]
+    panel = result_panels(artifacts)[0]
+    frame = comparison_frame(comparisons(panel.rows, panel.target))
     sarima = frame[frame["model"] == "SARIMA"].iloc[0]
 
     assert headlines["SARIMA against persistence, 24h"].value == f"{sarima['gain']:+.2f} AQI points"
@@ -318,6 +321,9 @@ def test_verdicts_name_the_baseline():
     assert plain_verdict("worse") == "worse than persistence"
     assert plain_verdict("better than the baseline") == "better than persistence"
     assert plain_verdict("not resolved, 19 blocks") == "not resolved, 19 blocks"
+    assert (
+        plain_verdict("better than the baseline", "random_forest") == "better than Random Forest"
+    )
 
 
 def test_the_display_table_shows_win_rate_as_a_percentage_and_the_interval_as_text():
@@ -344,3 +350,42 @@ def test_days_without_an_aqi_stay_in_the_history_as_gaps():
 
     assert len(daily) == 6
     assert daily["aqi"].isna().sum() == 2
+
+
+def two_city_panel():
+    """Delhi gains 10 in one fold and nothing elsewhere; Bengaluru never gains."""
+    rows = []
+    for city in ("Bengaluru", "Delhi"):
+        for fold in (1, 2):
+            start = START + pd.Timedelta(days=10 * fold)
+            for hour in pd.date_range(start, periods=96, freq="h"):
+                error = 10.0 if city == "Delhi" and fold == 1 else 0.0
+                rows.append((city, hour, fold, 24, 100.0, 100.0 + 20.0, 100.0 + 20.0 - error))
+    columns = ["city", "hour", "fold", "horizon", "target_aqi_24h", "persistence", "sarima"]
+    frame = pd.DataFrame(rows, columns=columns)
+    return result_panels(Artifacts(forecast_predictions=frame))[0]
+
+
+def test_a_gain_that_belongs_to_one_city_and_one_fold_is_visible():
+    """An average hides both. SARIMA's 18-hour gain was mostly one storm."""
+    panel = two_city_panel()
+    folds = fold_gains(panel).set_index("fold")
+
+    assert folds.loc[1, "Delhi"] == pytest.approx(10.0)
+    assert folds.loc[2, "Delhi"] == pytest.approx(0.0)
+    assert folds["Bengaluru"].tolist() == pytest.approx([0.0, 0.0])
+    assert folds.loc[1, "overall"] == pytest.approx(5.0)
+
+    cities = city_comparison_table(panel).set_index("City")["Gain"]
+    assert cities["Delhi"] == pytest.approx(5.0)
+    assert cities["Bengaluru"] == pytest.approx(0.0)
+
+
+def test_hours_counts_each_hour_once_however_many_cities_share_it():
+    panel = two_city_panel()
+    assert len(panel.rows) == 2 * panel.hours
+
+
+def test_the_holdout_has_no_folds_to_show():
+    panel = result_panels(Artifacts(holdout_predictions=predictions()))[0]
+    assert fold_gains(panel).empty

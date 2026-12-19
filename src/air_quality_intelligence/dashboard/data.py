@@ -220,6 +220,7 @@ def comparisons(
             hours=predictions["hour"],
             horizon=horizon,
             model_name=name,
+            baseline_name=baseline,
         )
 
         if comparison is not None:
@@ -343,33 +344,82 @@ def coverage_summary(features: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 
-def result_panels(artifacts: Artifacts) -> list[tuple[str, pd.DataFrame]]:
-    """Each evaluation's comparison table, in the order the page offers them.
+@dataclass(frozen=True)
+class Panel:
+    """One evaluation: its scored rows and what they were scored against."""
+
+    title: str
+    rows: pd.DataFrame
+    target: str
+
+    @property
+    def hours(self) -> int:
+        """Distinct hours scored. Cities share hours, so this is below n."""
+
+        return int(self.rows["hour"].nunique())
+
+
+def result_panels(artifacts: Artifacts) -> list[Panel]:
+    """Each evaluation, in the order the page offers them.
 
     Cross-validation comes first because it carries the most observations;
     the holdout last, because it was read twice and resolves least.
     """
 
-    panels: list[tuple[str, pd.DataFrame]] = []
+    panels: list[Panel] = []
     predictions = artifacts.forecast_predictions
 
     if predictions is not None and not predictions.empty:
         for horizon in sorted(predictions["horizon"].dropna().unique()):
             rows = predictions[predictions["horizon"] == horizon]
-            frame = comparison_frame(comparisons(rows, f"target_aqi_{int(horizon)}h"))
-
-            if not frame.empty:
-                panels.append((f"Cross-validation, {int(horizon)}h", frame))
+            panels.append(
+                Panel(
+                    f"Cross-validation, {int(horizon)}h", rows, f"target_aqi_{int(horizon)}h"
+                )
+            )
 
     holdout = artifacts.holdout_predictions
 
     if holdout is not None and not holdout.empty:
-        frame = comparison_frame(comparisons(holdout, "target_aqi_24h"))
+        panels.append(Panel("Holdout, 24h", holdout, "target_aqi_24h"))
 
-        if not frame.empty:
-            panels.append(("Holdout, 24h", frame))
+    return [panel for panel in panels if comparisons(panel.rows, panel.target)]
 
-    return panels
+
+def city_comparison_table(panel: Panel) -> pd.DataFrame:
+    """Every model within each city, for the claim an average cannot make."""
+
+    parts = []
+
+    for city, rows in panel.rows.groupby("city"):
+        table = display_comparison_table(comparison_frame(comparisons(rows, panel.target)))
+        table.insert(0, "City", city)
+        parts.append(table)
+
+    return pd.concat(parts, ignore_index=True)
+
+
+def fold_gains(panel: Panel, model: str = "sarima") -> pd.DataFrame:
+    """The model's mean gain over persistence in each fold and city.
+
+    An average over the record can come from a few days. Empty for the
+    holdout, which has no folds.
+    """
+
+    rows = panel.rows
+
+    if "fold" not in rows.columns or model not in rows.columns:
+        return pd.DataFrame()
+
+    gain = (rows[panel.target] - rows["persistence"]).abs() - (
+        rows[panel.target] - rows[model]
+    ).abs()
+    scored = rows.assign(gain=gain)
+    table = scored.groupby("fold").agg(
+        start=("hour", "min"), end=("hour", "max"), overall=("gain", "mean")
+    )
+
+    return table.join(scored.pivot_table(index="fold", columns="city", values="gain")).reset_index()
 
 
 @dataclass(frozen=True)
@@ -381,7 +431,7 @@ class Headline:
     detail: str
 
 
-def plain_verdict(verdict: str) -> str:
+def plain_verdict(verdict: str, baseline: str = "persistence") -> str:
     """The verdict with the baseline named, for a reader who sees one line.
 
     PairedComparison.verdict says "better than the baseline" and plain
@@ -389,25 +439,33 @@ def plain_verdict(verdict: str) -> str:
     say what they are measured against. "not resolved" keeps its block count.
     """
 
+    name = MODEL_LABELS.get(baseline, baseline) if baseline != "persistence" else baseline
+
     if verdict == "worse":
-        return "worse than persistence"
+        return f"worse than {name}"
 
-    return verdict.replace("the baseline", "persistence")
+    return verdict.replace("the baseline", name)
 
 
-def _gain_headline(label: str, frame: pd.DataFrame, model: str) -> Headline | None:
-    rows = frame[frame["model"] == MODEL_LABELS[model]]
-
-    if rows.empty:
+def _gain_headline(panel: Panel, model: str, baseline: str) -> Headline | None:
+    if baseline not in panel.rows or model not in panel.rows:
         return None
 
-    row = rows.iloc[0]
+    horizon = panel.title.split()[-1]
+    result = next(
+        (r for r in comparisons(panel.rows, panel.target, baseline) if r.model == model), None
+    )
+
+    if result is None:
+        return None
+
+    against = "persistence" if baseline == "persistence" else MODEL_LABELS[baseline]
 
     return Headline(
-        label=label,
-        value=f"{row['gain']:+.2f} AQI points",
-        detail=f"95% interval [{row['ci_low']:+.2f}, {row['ci_high']:+.2f}]: "
-        f"{plain_verdict(row['verdict'])}",
+        label=f"{MODEL_LABELS[model]} against {against}, {horizon}",
+        value=f"{result.mae_difference:+.2f} AQI points",
+        detail=f"95% interval [{result.ci_low:+.2f}, {result.ci_high:+.2f}]: "
+        f"{plain_verdict(result.verdict, baseline)}",
     )
 
 
@@ -418,22 +476,18 @@ def headline_figures(artifacts: Artifacts) -> list[Headline]:
     tables, so a rerun that moves a number moves it here too.
     """
 
-    panels = dict(result_panels(artifacts))
-    headlines: list[Headline | None] = []
-
-    if "Cross-validation, 18h" in panels:
-        headlines.append(
-            _gain_headline(
-                "SARIMA against persistence, 18h", panels["Cross-validation, 18h"], "sarima"
-            )
-        )
-
-    if "Cross-validation, 24h" in panels:
-        frame = panels["Cross-validation, 24h"]
-        headlines.append(_gain_headline("SARIMA against persistence, 24h", frame, "sarima"))
-        headlines.append(
-            _gain_headline("Random Forest against persistence, 24h", frame, "random_forest")
-        )
+    panels = {panel.title: panel for panel in result_panels(artifacts)}
+    wanted = (
+        ("Cross-validation, 18h", "sarima", "persistence"),
+        ("Cross-validation, 24h", "sarima", "persistence"),
+        ("Cross-validation, 24h", "sarima", "random_forest"),
+        ("Cross-validation, 24h", "random_forest", "persistence"),
+    )
+    headlines = [
+        _gain_headline(panels[title], model, baseline)
+        for title, model, baseline in wanted
+        if title in panels
+    ]
 
     return [headline for headline in headlines if headline is not None]
 

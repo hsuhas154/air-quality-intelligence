@@ -58,6 +58,7 @@ def test_the_page_leads_with_computed_headline_figures(page):
     assert labels == [
         "SARIMA against persistence, 18h",
         "SARIMA against persistence, 24h",
+        "SARIMA against Random Forest, 24h",
         "Random Forest against persistence, 24h",
     ]
 

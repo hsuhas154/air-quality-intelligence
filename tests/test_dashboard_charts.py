@@ -17,6 +17,7 @@ from air_quality_intelligence.dashboard.charts import (  # noqa: E402
     DARK,
     LIGHT,
     comparison_figure,
+    fold_gain_figure,
     history_figure,
     window_overlap_figure,
 )
@@ -64,12 +65,27 @@ def predictions(n=300):
     )
 
 
+def fold_table():
+    return pd.DataFrame(
+        {
+            "fold": [1, 2],
+            "start": [START, START + pd.Timedelta(days=5)],
+            "end": [START + pd.Timedelta(days=4), START + pd.Timedelta(days=9)],
+            "overall": [1.0, -0.5],
+            "Bengaluru": [0.0, -0.5],
+            "Delhi": [2.0, -0.5],
+        }
+    )
+
+
 def all_figures():
     overlap = window_overlap_table(features(), [1, 6, 12, 18, 24, 36, 48])
     frame = comparison_frame(comparisons(predictions(), "target_aqi_24h"))
     daily = daily_city_aqi(features())
+    folds = fold_table()
 
     for dark in (False, True):
+        yield fold_gain_figure(folds, dark)
         yield window_overlap_figure(overlap, dark)
         yield comparison_figure(frame, dark)
         yield history_figure(daily, dark)
@@ -162,7 +178,7 @@ def test_every_colour_comes_from_the_validated_palette():
     for figure in all_figures():
         for trace in figure.data:
             for colour in (
-                getattr(trace.line, "color", None),
+                getattr(getattr(trace, "line", None), "color", None),
                 getattr(trace.marker, "color", None),
             ):
                 if isinstance(colour, str) and colour.startswith("#"):
@@ -178,7 +194,7 @@ def test_light_and_dark_use_different_series_steps():
 def test_lines_are_thin_and_markers_are_large_enough_to_hit():
     for figure in all_figures():
         for trace in figure.data:
-            width = getattr(trace.line, "width", None)
+            width = getattr(getattr(trace, "line", None), "width", None)
 
             if width is not None:
                 assert width <= 2, width

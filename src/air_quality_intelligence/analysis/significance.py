@@ -237,3 +237,41 @@ def format_comparison(comparison: PairedComparison, indent: str = "    ") -> str
         f"wins {comparison.win_rate:5.1%}  "
         f"{comparison.verdict}"
     )
+
+
+def comparison_report(
+    predictions: pd.DataFrame,
+    target: str,
+    horizon: int,
+    models: tuple[str, ...],
+    indent: str = "    ",
+) -> list[str]:
+    """Every model against persistence, overall and then within each city.
+
+    The cities are always shown. An overall gain can belong to one of them,
+    and the claim then has to name the city it holds in.
+    """
+
+    lines = []
+    groups = [("All cities", predictions), *predictions.groupby("city")]
+
+    for label, rows in groups:
+        lines.append(f"{indent}{label}")
+
+        for name in models:
+            if name == "persistence" or name not in rows.columns:
+                continue
+
+            comparison = compare_to_baseline(
+                rows[target].to_numpy(),
+                rows[name].to_numpy(),
+                rows["persistence"].to_numpy(),
+                hours=rows["hour"],
+                horizon=horizon,
+                model_name=name,
+            )
+
+            if comparison is not None:
+                lines.append(format_comparison(comparison, indent=indent + "  "))
+
+    return lines

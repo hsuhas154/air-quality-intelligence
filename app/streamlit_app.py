@@ -16,14 +16,19 @@ import streamlit as st
 
 from air_quality_intelligence.dashboard.charts import (
     comparison_figure,
+    fold_gain_figure,
     history_figure,
     window_overlap_figure,
 )
 from air_quality_intelligence.dashboard.data import (
+    city_comparison_table,
+    comparison_frame,
+    comparisons,
     coverage_summary,
     daily_city_aqi,
     display_comparison_table,
     display_coverage_table,
+    fold_gains,
     headline_figures,
     load_artifacts,
     result_panels,
@@ -83,32 +88,43 @@ results_tab, horizon_tab, data_tab, limits_tab = st.tabs(
 # Results
 # ---------------------------------------------------------------------------
 
+TABLE_FORMATS = {
+    "MAE": st.column_config.NumberColumn(format="%.2f"),
+    "Gain": st.column_config.NumberColumn(format="%+.2f"),
+    "Win rate": st.column_config.NumberColumn(
+        format="%.1f%%", help="Share of hours the model was closer than persistence"
+    ),
+}
+
 with results_tab:
     st.markdown(
         "Each model's mean gain in absolute error over **persistence**, which "
         "forecasts that the AQI will stay where it is now. A dot right of the "
-        "dashed line is better than persistence. The line through it is a "
-        "95 percent **moving-block bootstrap** interval: consecutive hours of a "
-        "24-hour rolling mean share most of their observations, so whole "
-        "24-hour blocks are resampled. An interval that crosses the dashed "
-        "line is **not resolved**, which is not the same as no difference."
+        "dashed line is better than persistence, and the line through it is a "
+        "95 percent interval. Errors that are close in time share "
+        "observations, and one weather system can move both cities, so the "
+        "interval resamples whole **blocks of time with both cities "
+        "together**. An interval that crosses the dashed line is **not "
+        "resolved**, which is not the same as no difference."
     )
 
-    panels = dict(result_panels(data))
+    panels = {panel.title: panel for panel in result_panels(data)}
 
     if panels:
         names = list(panels)
         chosen = st.segmented_control(
             "Evaluation", names, default=names[0], label_visibility="collapsed"
         ) or names[0]
-        frame = panels[chosen]
+        panel = panels[chosen]
+        frame = comparison_frame(comparisons(panel.rows, panel.target))
 
         st.plotly_chart(comparison_figure(frame, DARK), **CHART)
 
         first = frame.iloc[0]
         st.caption(
-            f"All models scored on the same {int(first['n'])} hours. Persistence "
-            f"MAE on them: {first['baseline_mae']:.2f} AQI points."
+            f"All models scored on the same {int(first['n']):,} forecasts, made at "
+            f"{panel.hours:,} different hours. Persistence MAE on them: "
+            f"{first['baseline_mae']:.2f} AQI points."
             + (
                 " The holdout is the latest 20 percent of each city's record, "
                 "embargoed from training. It has been read twice: once in "
@@ -123,21 +139,59 @@ with results_tab:
             display_comparison_table(frame),
             width="stretch",
             hide_index=True,
-            column_config={
-                "MAE": st.column_config.NumberColumn(format="%.2f"),
-                "Gain": st.column_config.NumberColumn(format="%+.2f"),
-                "Win rate": st.column_config.NumberColumn(
-                    format="%.1f%%", help="Share of hours the model was closer than persistence"
-                ),
-            },
+            column_config=TABLE_FORMATS,
         )
 
-    st.info(
-        "A SARIMA with at most four coefficients, which sees nothing but the "
-        "AQI's own history, beats a Random Forest given weather, lags, station "
-        "counts and six pollutants. In cross-validation the forest is clearly "
-        "worse than persistence, which is to say worse than doing nothing."
-    )
+        st.info(
+            "**What this supports.** In cross-validation a SARIMA with at most "
+            "four coefficients, which sees nothing but the AQI's own history, "
+            "beats a Random Forest given weather, lags, station counts and six "
+            "pollutants. The forest is clearly worse than persistence, which is "
+            "to say worse than doing nothing. **No model is shown to beat "
+            "persistence.**"
+        )
+
+        st.subheader("City by city")
+        st.dataframe(
+            city_comparison_table(panel),
+            width="stretch",
+            hide_index=True,
+            column_config=TABLE_FORMATS,
+        )
+
+        folds = fold_gains(panel)
+
+        if not folds.empty:
+            st.subheader("Where SARIMA's gain comes from")
+            st.markdown(
+                "SARIMA's gain over persistence in each of the ten test periods. "
+                "Most of it comes from Delhi between 7 and 14 July, around the "
+                "dust storm of 11 and 12 July. A gain that rests on one event is "
+                "a reason for caution, not a general result."
+            )
+            st.plotly_chart(fold_gain_figure(folds, DARK), **CHART)
+
+            with st.expander("Table view"):
+                shown = folds.assign(
+                    start=folds["start"].dt.strftime("%d %b %Y"),
+                    end=folds["end"].dt.strftime("%d %b %Y"),
+                ).rename(
+                    columns={
+                        "fold": "Fold",
+                        "start": "From",
+                        "end": "To",
+                        "overall": "Gain, both cities",
+                    }
+                )
+                st.dataframe(
+                    shown,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        column: st.column_config.NumberColumn(format="%+.2f")
+                        for column in shown.columns[3:]
+                    },
+                )
 
 # ---------------------------------------------------------------------------
 # Why 24 hours
@@ -240,9 +294,15 @@ forward hour by hour.
   December and the holdout read again, with no model change. Persistence,
   SARIMA and climatology came out identical; the Random Forest's holdout MAE
   moved from 16.75 to 17.88.
-- **The holdout resolves almost nothing.** 451 observations is 19 blocks of
-  24 hours. At that size not even climatology's 29 percent deficit clears
-  the interval. That is a limit on the test, not a finding about the models.
+- **The intervals are still a little too narrow.** In simulations where the
+  true gain is zero, a 95 percent interval made this way contains zero about
+  89 percent of the time. The method used until December 2026 managed 67 to
+  81 percent, and an earlier claim that SARIMA beats persistence at 18 hours
+  did not survive the correction. See `docs/interval-method.md`.
+- **The holdout resolves almost nothing.** Its 451 forecasts were made at 245
+  different hours, about six independent blocks. At that size not even
+  climatology's 29 percent deficit clears the interval. That is a limit on
+  the test, not a finding about the models.
 - **Some days have no AQI.** The largest hole is an ingestion gap on 27 to 29
   August, when no station in either city met CPCB's minimum for a daily AQI.
   The hourly city AQI used for forecasting is stricter, so it has further
