@@ -1,11 +1,13 @@
 import argparse
 import os
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pandas as pd
+from sqlalchemy import bindparam, text
+from sqlalchemy.engine import Engine
 
 from air_quality_intelligence.config.cities import CITIES
-from air_quality_intelligence.config.datasets import DATASETS, Dataset
+from air_quality_intelligence.config.datasets import DATASETS, STUDY, Dataset
 from air_quality_intelligence.db.engine import get_engine
 from air_quality_intelligence.db.weather import WEATHER_COLUMNS, insert_weather
 from air_quality_intelligence.ingestion.open_meteo import (
@@ -84,6 +86,26 @@ def resolve_window(
     return start, end
 
 
+def holds_study_weather(engine: Engine) -> bool:
+    """Whether the study's own cities and days already have all their weather."""
+
+    first, last = STUDY.weather_days
+    query = text(
+        "SELECT COUNT(*) FROM weather WHERE city IN :cities "
+        "AND ts >= :first AND ts < :after AND temp_c IS NOT NULL"
+    ).bindparams(bindparam("cities", expanding=True))
+    window = {
+        "cities": list(STUDY.cities),
+        "first": datetime.combine(first, time(), UTC),
+        "after": datetime.combine(last + timedelta(days=1), time(), UTC),
+    }
+
+    with engine.connect() as connection:
+        stored = connection.execute(query, window).scalar_one()
+
+    return stored >= len(STUDY.cities) * ((last - first).days + 1) * 24
+
+
 def main(
     history_days: int = DEFAULT_HISTORY_DAYS,
     start: date | None = None,
@@ -105,6 +127,16 @@ def main(
     )
 
     engine = get_engine(dataset.database_url if dataset else None)
+    study_first, study_last = STUDY.weather_days
+    in_study = (
+        dataset in (None, STUDY) and start_date <= study_last and end_date >= study_first
+    )
+
+    if in_study and holds_study_weather(engine):
+        raise RuntimeError(
+            "The study database already holds its weather, and the study is frozen: "
+            "this would overwrite it and could change published numbers."
+        )
 
     for city, (latitude, longitude) in cities.items():
         print(f"Ingesting weather for {city}...")

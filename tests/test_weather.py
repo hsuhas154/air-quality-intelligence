@@ -120,6 +120,7 @@ def test_the_historical_source_reaches_the_fetch(monkeypatch):
 
     monkeypatch.setattr(ingest, "CITIES", {"Delhi": (28.6, 77.2)})
     monkeypatch.setattr(ingest, "get_engine", lambda url=None: None)
+    monkeypatch.setattr(ingest, "holds_study_weather", lambda engine: False)
     monkeypatch.setattr(ingest, "insert_weather", lambda engine, city, frame: len(frame))
     monkeypatch.setattr(ingest, "fetch_hourly_weather", fetch)
 
@@ -145,3 +146,24 @@ def test_a_dataset_fixes_the_cities_the_days_the_source_and_the_database(monkeyp
     assert {(c["start_date"], c["end_date"], c["base_url"]) for c in calls} == {
         ("2026-06-26", "2026-09-23", ingest.HISTORICAL_FORECAST_URL)
     }
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"dataset": ingest.STUDY},
+        {"start": date(2026, 9, 20), "end": date(2026, 9, 30), "source": "historical"},
+    ],
+)
+def test_the_studys_weather_is_never_fetched_over(monkeypatch, asked):
+    """insert_weather replaces what is there, and published numbers rest on it."""
+    written = []
+    monkeypatch.setattr(ingest, "get_engine", lambda url=None: None)
+    monkeypatch.setattr(ingest, "holds_study_weather", lambda engine: True)
+    monkeypatch.setattr(ingest, "insert_weather", lambda *args: written.append(args))
+    monkeypatch.setattr(ingest, "fetch_hourly_weather", lambda **kwargs: weather([27.0]))
+
+    with pytest.raises(RuntimeError, match="frozen"):
+        ingest.main(**asked)
+
+    assert not written
