@@ -89,3 +89,33 @@ def test_the_page_is_organised_into_tabs(page):
 
 def test_the_page_opens_before_the_first_live_forecast(page):
     assert any("has not started yet" in box.value for box in page.info)
+
+
+def test_the_page_does_not_wait_for_a_server_that_never_answers(monkeypatch):
+    """pandas fetches an address with no time limit, and the page hung with it."""
+    import socket
+    import time
+
+    from air_quality_intelligence.dashboard import data
+
+    monkeypatch.setattr(data, "LIVE_TIMEOUT_SECONDS", 0.2)
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        started = time.monotonic()
+        forecasts, outcomes = data.load_live(f"http://127.0.0.1:{silent.getsockname()[1]}")
+
+    assert forecasts.empty and outcomes.empty
+    assert time.monotonic() - started < 5
+
+
+def test_the_docker_image_holds_the_results_the_page_shows():
+    """Without them the container opened on a list of missing files."""
+    from air_quality_intelligence.config.datasets import DATASETS
+
+    copied = [
+        line.split()[1]
+        for line in (ROOT / "Dockerfile").read_text().splitlines()
+        if line.startswith("COPY") and len(line.split()) == 3
+    ]
+    for dataset in DATASETS.values():
+        assert dataset.output_dir.split("/")[0] in copied

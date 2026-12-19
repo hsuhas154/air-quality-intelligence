@@ -37,6 +37,10 @@ MAXIMUM_AGE_HOURS = 6
 SETTLE_HOURS = 48
 GIVE_UP_HOURS = 24 * 7
 
+# One day's forecast is replaced by the next after about 24 hours. Past this
+# many the job has stopped, and a reader must not take the page for today's.
+STALE_HOURS = 36
+
 FORECAST_COLUMNS = [
     "issue_date", "issued_at", "city", "origin", "horizon", "target",
     "persistence", "sarima", "low", "high", "order", "method", "note",
@@ -249,6 +253,14 @@ def track_record(table: pd.DataFrame, horizon: int) -> dict | None:
     }
 
 
+def days_stale(issued: pd.Timestamp, now: datetime) -> int:
+    """Whole days since the last forecast, or 0 while it is still current."""
+
+    age = pd.Timestamp(now) - issued
+
+    return 0 if age <= timedelta(hours=STALE_HOURS) else round(age / timedelta(days=1))
+
+
 def latest_table(forecasts: pd.DataFrame) -> pd.DataFrame:
     """The most recent day's forecasts, one row per city, for a reader."""
 
@@ -265,7 +277,7 @@ def latest_table(forecasts: pd.DataFrame) -> pd.DataFrame:
             rows.append({"City": city, "Note": group["note"].iloc[0]})
             continue
 
-        row = {"City": city, "AQI now": shown(made["persistence"].iloc[0])}
+        row = {"City": city, "Last AQI": shown(made["persistence"].iloc[0])}
 
         for item in made.itertuples(index=False):
             row[f"In {item.horizon} hours"] = (

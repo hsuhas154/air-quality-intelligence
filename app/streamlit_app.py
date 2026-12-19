@@ -12,6 +12,8 @@ analysis.significance, the same code the command-line evaluation uses.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pandas as pd
 import streamlit as st
 
@@ -39,7 +41,13 @@ from air_quality_intelligence.dashboard.data import (
     result_panels,
     window_overlap_table,
 )
-from air_quality_intelligence.live.forecast import HORIZONS, latest_table, scored, track_record
+from air_quality_intelligence.live.forecast import (
+    HORIZONS,
+    days_stale,
+    latest_table,
+    scored,
+    track_record,
+)
 
 st.set_page_config(
     page_title="Air Quality Intelligence",
@@ -68,9 +76,9 @@ st.title("Air Quality Intelligence")
 st.caption(
     "Forecasting the CPCB air quality index 18 and 24 hours ahead, June to "
     "September 2026. The tiles are for Delhi and Bengaluru, the cities of the "
-    "study; five more cities tested it afterwards. Every result in the tiles, charts and "
-    "tables is computed from the committed run outputs by the same code the "
-    "command-line evaluation uses."
+    "study; five more cities tested it afterwards. Apart from the live forecast, "
+    "every result in the tiles, charts and tables is computed from the committed "
+    "run outputs by the same code the command-line evaluation uses."
 )
 
 if data.missing:
@@ -119,6 +127,14 @@ with live_tab:
     else:
         issued = pd.to_datetime(forecasts["issued_at"].iloc[-1], utc=True)
         st.subheader(f"Issued {issued.tz_convert('Asia/Kolkata'):%d %B %Y, %H:%M} IST")
+        late = days_stale(issued, datetime.now(UTC))
+
+        if late:
+            st.warning(
+                f"This forecast is {late} days old. The daily job has not recorded a "
+                "newer one, so it says nothing about today."
+            )
+
         st.dataframe(latest_table(forecasts), width="stretch", hide_index=True)
         st.caption(
             "SARIMA's forecast, with the range meant to hold the outcome 80 percent "

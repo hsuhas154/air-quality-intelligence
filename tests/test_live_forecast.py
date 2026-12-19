@@ -166,6 +166,12 @@ def test_categories_follow_cpcb(aqi, name):
     assert live.category(aqi) == name
 
 
+def test_a_forecast_the_job_has_not_replaced_is_called_old():
+    issued = pd.Timestamp(NOW)
+    assert live.days_stale(issued, NOW + timedelta(hours=30)) == 0
+    assert live.days_stale(issued, NOW + timedelta(days=5)) == 5
+
+
 @pytest.fixture
 def offline(monkeypatch):
     """The whole job, with only the network replaced."""
@@ -241,6 +247,6 @@ def test_a_reader_sees_whole_numbers_and_why_a_city_is_missing():
     made = live.issue(record(pm10=700.0), NONE_YET, ("Delhi", "Pune"), NOW)
     table = live.latest_table(made).set_index("City")
 
-    assert table.loc["Delhi", "AQI now"] == "500+"
+    assert table.loc["Delhi", "Last AQI"] == "500+"
     assert table.loc["Delhi", "Category, 18h"] == "Severe"
     assert "no AQI" in table.loc["Pune", "Note"]

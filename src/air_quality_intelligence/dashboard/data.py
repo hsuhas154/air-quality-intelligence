@@ -16,8 +16,10 @@ implementation waiting to drift.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
 
+import httpx
 import numpy as np
 import pandas as pd
 
@@ -612,6 +614,22 @@ def display_coverage_table(summary: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+# The page waits this long for the live record before it opens without it.
+LIVE_TIMEOUT_SECONDS = 10
+
+
+def _read_live(address: str) -> pd.DataFrame:
+    if not address.startswith(("http://", "https://")):
+        return pd.read_csv(address)
+
+    # pandas would fetch an address itself, but with no time limit, so a
+    # server that never answers would hold the whole page.
+    response = httpx.get(address, timeout=LIVE_TIMEOUT_SECONDS, follow_redirects=True)
+    response.raise_for_status()
+
+    return pd.read_csv(StringIO(response.text))
+
+
 def load_live(source: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The live forecasts and outcomes, empty when there are none to read.
 
@@ -624,8 +642,8 @@ def load_live(source: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     for name in ("forecasts.csv", "outcomes.csv"):
         try:
-            frames.append(pd.read_csv(f"{source.rstrip('/')}/{name}"))
-        except (OSError, ValueError):
+            frames.append(_read_live(f"{source.rstrip('/')}/{name}"))
+        except (OSError, ValueError, httpx.HTTPError):
             frames.append(pd.DataFrame())
 
     return frames[0], frames[1]
