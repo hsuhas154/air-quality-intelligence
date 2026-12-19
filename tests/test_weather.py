@@ -119,7 +119,7 @@ def test_the_historical_source_reaches_the_fetch(monkeypatch):
         return weather([27.0])
 
     monkeypatch.setattr(ingest, "CITIES", {"Delhi": (28.6, 77.2)})
-    monkeypatch.setattr(ingest, "get_engine", lambda: None)
+    monkeypatch.setattr(ingest, "get_engine", lambda url=None: None)
     monkeypatch.setattr(ingest, "insert_weather", lambda engine, city, frame: len(frame))
     monkeypatch.setattr(ingest, "fetch_hourly_weather", fetch)
 
@@ -128,3 +128,20 @@ def test_the_historical_source_reaches_the_fetch(monkeypatch):
     assert calls[0]["base_url"] == ingest.HISTORICAL_FORECAST_URL
     assert calls[0]["start_date"] == "2026-06-26"
     assert calls[0]["end_date"] == "2026-09-23"
+
+
+def test_a_dataset_fixes_the_cities_the_days_the_source_and_the_database(monkeypatch):
+    calls, engines = [], []
+    monkeypatch.setattr(ingest, "get_engine", engines.append)
+    monkeypatch.setattr(ingest, "insert_weather", lambda engine, city, frame: len(frame))
+    monkeypatch.setattr(
+        ingest, "fetch_hourly_weather", lambda **kwargs: calls.append(kwargs) or weather([27.0])
+    )
+    dataset = ingest.DATASETS["replication"]
+    ingest.main(dataset=dataset)
+
+    assert engines == [dataset.database_url]
+    assert len(calls) == len(dataset.cities)
+    assert {(c["start_date"], c["end_date"], c["base_url"]) for c in calls} == {
+        ("2026-06-26", "2026-09-23", ingest.HISTORICAL_FORECAST_URL)
+    }

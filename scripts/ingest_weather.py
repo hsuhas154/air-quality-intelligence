@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from air_quality_intelligence.config.cities import CITIES
+from air_quality_intelligence.config.datasets import DATASETS, Dataset
 from air_quality_intelligence.db.engine import get_engine
 from air_quality_intelligence.db.weather import WEATHER_COLUMNS, insert_weather
 from air_quality_intelligence.ingestion.open_meteo import (
@@ -88,7 +89,13 @@ def main(
     start: date | None = None,
     end: date | None = None,
     source: str = "forecast",
+    dataset: Dataset | None = None,
 ) -> None:
+    cities = CITIES
+
+    if dataset is not None:
+        (start, end), source, cities = dataset.weather_days, "historical", dataset.coordinates
+
     start_date, end_date = resolve_window(history_days, start, end, source)
     base_url = HISTORICAL_FORECAST_URL if source == "historical" else None
 
@@ -97,9 +104,9 @@ def main(
         f"({(end_date - start_date).days + 1} days), source: {source}"
     )
 
-    engine = get_engine()
+    engine = get_engine(dataset.database_url if dataset else None)
 
-    for city, (latitude, longitude) in CITIES.items():
+    for city, (latitude, longitude) in cities.items():
         print(f"Ingesting weather for {city}...")
 
         weather = fetch_hourly_weather(
@@ -137,5 +144,9 @@ if __name__ == "__main__":
                         help="forecast: the live endpoint, about 92 days back. "
                              "historical: Open-Meteo's archive of past model "
                              "runs, for older dates.")
+    parser.add_argument("--dataset", choices=sorted(DATASETS), default=None,
+                        help="Fetch exactly this dataset's cities and days from "
+                             "the historical source, into its own database. "
+                             "Overrides every other option.")
     args = parser.parse_args()
-    main(args.days, args.start, args.end, args.source)
+    main(args.days, args.start, args.end, args.source, DATASETS.get(args.dataset))

@@ -1,9 +1,12 @@
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 
+from air_quality_intelligence.ingestion import openaq
 from air_quality_intelligence.ingestion.openaq import (
     MAX_PAGE_SIZE,
+    fetch_active_sensors,
     fetch_locations_near,
     fetch_sensor_measurements,
 )
@@ -23,6 +26,9 @@ def _observations(count):
 
 def _install(monkeypatch, pages):
     class FakeResponse:
+        status_code = 200
+        headers = {}
+
         def __init__(self, payload):
             self._payload = payload
 
@@ -167,3 +173,78 @@ def test_the_location_search_asks_for_the_full_radius_and_page_size(monkeypatch)
     assert calls[0]["limit"] == MAX_PAGE_SIZE
     assert calls[0]["page"] == 1
     assert len(calls) == 1
+
+
+def _serve(monkeypatch, responses):
+    """Answer each request with the next (status, headers, results)."""
+    slept, queue = [], list(responses)
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, params=None):
+            status, headers, results = queue.pop(0)
+            request = httpx.Request("GET", url)
+            return httpx.Response(
+                status, headers=headers, json={"results": results}, request=request
+            )
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+    monkeypatch.setattr(openaq, "_pause_until", 0.0)
+    monkeypatch.setattr(openaq.time, "sleep", slept.append)
+    return slept, queue
+
+
+def test_being_rate_limited_waits_for_the_reset_and_is_not_a_failure(monkeypatch):
+    """Sixty a minute: giving up after eight seconds lost whole sensors."""
+    refused = (429, {"x-ratelimit-reset": "40"}, [])
+    slept, queue = _serve(monkeypatch, [refused] * 7 + [(200, {}, [{"id": 1}])])
+
+    assert openaq._get_results("/locations") == [{"id": 1}]
+    assert not queue
+    assert max(slept) > 35
+
+
+def test_a_server_error_is_retried_and_then_raised(monkeypatch):
+    _serve(monkeypatch, [(500, {}, []), (200, {}, [{"id": 1}])])
+    assert openaq._get_results("/locations") == [{"id": 1}]
+
+    _, queue = _serve(monkeypatch, [(500, {}, [])] * openaq.MAX_ATTEMPTS)
+    with pytest.raises(httpx.HTTPStatusError):
+        openaq._get_results("/locations")
+    assert not queue
+
+
+def test_a_bad_request_is_not_retried(monkeypatch):
+    _, queue = _serve(monkeypatch, [(404, {}, []), (200, {}, [])])
+    with pytest.raises(httpx.HTTPStatusError):
+        openaq._get_results("/locations/0")
+    assert len(queue) == 1
+
+
+def test_only_sensors_alive_in_the_window_are_asked_for(monkeypatch):
+    def sensor(number, name, first, last):
+        return {
+            "id": number, "parameter": {"name": name},
+            "datetimeFirst": {"utc": first}, "datetimeLast": {"utc": last},
+        }
+
+    sensors = [
+        sensor(1, "pm25", "2025-01-01T00:00:00Z", "2026-12-01T00:00:00Z"),
+        sensor(2, "pm25", "2017-01-01T00:00:00Z", "2018-02-22T00:00:00Z"),
+        sensor(3, "pm25", "2026-10-01T00:00:00Z", "2026-12-01T00:00:00Z"),
+        sensor(4, "temperature", "2025-01-01T00:00:00Z", "2026-12-01T00:00:00Z"),
+        {"id": 5, "parameter": {"name": "no2"}},
+    ]
+    _install(monkeypatch, lambda params: sensors)
+    found = fetch_active_sensors(
+        1, datetime(2026, 6, 26, tzinfo=UTC), datetime(2026, 9, 24, tzinfo=UTC)
+    )
+    assert [s["id"] for s in found] == [1]

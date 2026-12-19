@@ -64,21 +64,15 @@ def insert_measurements(engine: Engine, station_id: int, df: pd.DataFrame) -> in
         """
     )
 
+    parameters = [
+        {
+            "station_id": station_id,
+            **{key: row[key] for key in ("ts", "pollutant", "value", "unit", "source")},
+        }
+        for row in rows
+    ]
+
+    # One batch rather than one round trip per reading: a sensor holds about
+    # nine thousand readings over the window.
     with engine.begin() as connection:
-        inserted = 0
-
-        for row in rows:
-            result = connection.execute(
-                query,
-                {
-                    "station_id": station_id,
-                    "ts": row["ts"],
-                    "pollutant": row["pollutant"],
-                    "value": row["value"],
-                    "unit": row["unit"],
-                    "source": row["source"],
-                },
-            )
-            inserted += result.rowcount
-
-    return inserted
+        return connection.execute(query, parameters).rowcount

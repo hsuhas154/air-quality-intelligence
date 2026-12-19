@@ -1,20 +1,86 @@
 from __future__ import annotations
 
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pandas as pd
-from tenacity import retry, stop_after_attempt, wait_exponential
 
 from air_quality_intelligence.config.settings import settings
 
 MAX_PAGE_SIZE = 1000
+POLLUTANTS = frozenset({"pm25", "pm10", "no2", "so2", "o3", "co"})
+
+# A request that fails on the server or in transit is tried this many times.
+MAX_ATTEMPTS = 5
+
+# OpenAQ allows 60 requests a minute and says in each response how many are
+# left. Every thread waits on the same clock, so running several at once never
+# turns into a burst of refusals.
+_pause_lock = threading.Lock()
+_pause_until = 0.0
 
 
-@retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=1, max=8),
-)
+def _wait_for_quota() -> None:
+    wait = _pause_until - time.monotonic()
+
+    if wait > 0:
+        time.sleep(wait)
+
+
+def _pause(seconds: float) -> None:
+    global _pause_until
+
+    with _pause_lock:
+        _pause_until = max(_pause_until, time.monotonic() + seconds)
+
+
+def _get_results(path: str, params: dict | None = None) -> list[dict]:
+    """GET one page of results, within the rate limit and with retries.
+
+    Being told to wait is not a failure and does not use up an attempt. The
+    earlier version retried a refusal after at most eight seconds and then
+    gave up, inside a limit that resets every sixty.
+    """
+
+    headers = {"X-API-Key": settings.openaq_api_key}
+    attempt = 0
+
+    while True:
+        _wait_for_quota()
+
+        try:
+            with httpx.Client(timeout=60, headers=headers) as client:
+                response = client.get(f"{settings.openaq_base_url}{path}", params=params)
+
+            refused = response.status_code == 429
+
+            if refused or response.headers.get("x-ratelimit-remaining") == "0":
+                _pause(float(response.headers.get("x-ratelimit-reset", 10)) + 1)
+
+            if refused:
+                continue
+
+            response.raise_for_status()
+
+            return response.json().get("results", [])
+        except httpx.HTTPError as error:
+            attempt += 1
+            client_error = (
+                isinstance(error, httpx.HTTPStatusError) and error.response.status_code < 500
+            )
+
+            if client_error or attempt >= MAX_ATTEMPTS:
+                raise
+
+            time.sleep(2**attempt)
+
+
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 def _fetch_measurement_page(
     sensor_id: int,
     start: datetime,
@@ -24,22 +90,10 @@ def _fetch_measurement_page(
 ) -> list[dict]:
     """Fetch one page of raw measurements for an OpenAQ sensor."""
 
-    headers = {"X-API-Key": settings.openaq_api_key}
-
-    params = {
-        "datetime_from": start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-        "datetime_to": end.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-        "limit": limit,
-        "page": page,
-    }
-
-    url = f"{settings.openaq_base_url}/sensors/{sensor_id}/measurements"
-
-    with httpx.Client(timeout=30, headers=headers) as client:
-        response = client.get(url, params=params)
-        response.raise_for_status()
-
-    return response.json().get("results", [])
+    return _get_results(
+        f"/sensors/{sensor_id}/measurements",
+        {"datetime_from": _utc(start), "datetime_to": _utc(end), "limit": limit, "page": page},
+    )
 
 
 def fetch_sensor_measurements(
@@ -118,10 +172,6 @@ def fetch_sensor_measurements(
 MAX_LOCATION_RADIUS_M = 25000
 
 
-@retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=1, max=8),
-)
 def _fetch_location_page(
     latitude: float,
     longitude: float,
@@ -131,20 +181,37 @@ def _fetch_location_page(
 ) -> list[dict]:
     """Fetch one page of OpenAQ locations around a point."""
 
-    headers = {"X-API-Key": settings.openaq_api_key}
+    return _get_results(
+        "/locations",
+        {
+            "coordinates": f"{latitude},{longitude}",
+            "radius": radius,
+            "limit": limit,
+            "page": page,
+        },
+    )
 
-    params = {
-        "coordinates": f"{latitude},{longitude}",
-        "radius": radius,
-        "limit": limit,
-        "page": page,
-    }
 
-    with httpx.Client(timeout=30, headers=headers) as client:
-        response = client.get(f"{settings.openaq_base_url}/locations", params=params)
-        response.raise_for_status()
+def fetch_active_sensors(location_id: int, start: datetime, end: datetime) -> list[dict]:
+    """A location's sensors that measure an AQI pollutant and lived in a window.
 
-    return response.json().get("results", [])
+    Most CPCB stations also list retired sensors. Asking each of those for its
+    measurements spends the rate limit on pages that come back empty.
+    """
+
+    active = []
+
+    for sensor in _get_results(f"/locations/{location_id}/sensors", {"limit": MAX_PAGE_SIZE}):
+        first = (sensor.get("datetimeFirst") or {}).get("utc")
+        last = (sensor.get("datetimeLast") or {}).get("utc")
+
+        if (sensor.get("parameter") or {}).get("name") not in POLLUTANTS or not first or not last:
+            continue
+
+        if pd.Timestamp(first) < end and pd.Timestamp(last) >= start:
+            active.append(sensor)
+
+    return active
 
 
 def fetch_locations_near(
@@ -201,21 +268,11 @@ def fetch_recent_sensor_measurements(
         end=end,
     )
 
-@retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=1, max=8),
-)
+
 def fetch_location(location_id: int) -> dict:
     """Fetch metadata for one OpenAQ monitoring location."""
 
-    headers = {"X-API-Key": settings.openaq_api_key}
-    url = f"{settings.openaq_base_url}/locations/{location_id}"
-
-    with httpx.Client(timeout=30, headers=headers) as client:
-        response = client.get(url)
-        response.raise_for_status()
-
-    results = response.json().get("results", [])
+    results = _get_results(f"/locations/{location_id}")
 
     if not results:
         raise ValueError(f"OpenAQ location {location_id} was not found.")
