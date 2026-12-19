@@ -6,6 +6,7 @@ Run from the project root:
     python scripts/evaluate_horizon_forecast.py --horizons 18 24
     python scripts/evaluate_horizon_forecast.py --write-csv outputs/feature_table.csv
     python scripts/evaluate_horizon_forecast.py --sarima
+    python scripts/evaluate_horizon_forecast.py --sarima --dataset replication
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from air_quality_intelligence.analysis.horizon import (
     model_feature_names,
 )
 from air_quality_intelligence.analysis.significance import comparison_report
+from air_quality_intelligence.config.datasets import DATASETS, STUDY, Dataset
 from air_quality_intelligence.forecast.sarima import (
     DEFAULT_ORDERS,
     SEASONAL_ORDER,
@@ -68,6 +70,11 @@ TARGET_FOLD_COVERAGE = 0.60
 # survivors reads better than the model deserves.
 MINIMUM_SARIMA_COVERAGE = 0.90
 
+# A city with a valid AQI in fewer than this share of the window's hours is
+# left out before anything is scored. Fixed in docs/replication.md; the
+# study's own cities have 66 and 72 percent.
+MINIMUM_CITY_COVERAGE = 0.50
+
 # Set from the data in main(). Kept as a module global because
 # evaluate_horizon reads it.
 TEST_OBSERVATIONS_PER_CITY = 16
@@ -85,10 +92,31 @@ def size_test_block(evaluable_rows: int, cities: int) -> int:
 
     return max(per_city, 1)
 
-OUTPUT_DIR = Path("outputs")
+
+def city_coverage(features: pd.DataFrame, dataset: Dataset) -> pd.Series:
+    """Share of the window's hours with a valid AQI, for every city asked for."""
+
+    hours = (dataset.end - dataset.start).total_seconds() / 3600
+    valid = features.dropna(subset=["hourly_aqi"]).groupby("city").size()
+
+    return valid.reindex(list(dataset.cities), fill_value=0) / hours
 
 
-def load_features(csv: str | None) -> pd.DataFrame:
+def keep_covered_cities(features: pd.DataFrame, dataset: Dataset) -> pd.DataFrame:
+    """Drop cities below the coverage floor, saying which and why."""
+
+    coverage = city_coverage(features, dataset)
+
+    for city, share in coverage.items():
+        verdict = "included" if share >= MINIMUM_CITY_COVERAGE else "LEFT OUT, too few hours"
+        print(f"  {city:<10} AQI in {share:5.1%} of hours  {verdict}")
+
+    kept = coverage.index[coverage >= MINIMUM_CITY_COVERAGE]
+
+    return features[features["city"].isin(kept)].reset_index(drop=True)
+
+
+def load_features(csv: str | None, dataset: Dataset = STUDY) -> pd.DataFrame:
     if csv:
         print(
             f"  Reading features from {csv}. The database is NOT being read, "
@@ -100,7 +128,7 @@ def load_features(csv: str | None) -> pd.DataFrame:
     from air_quality_intelligence.analysis.features import load_hourly_features
     from air_quality_intelligence.db.engine import get_engine
 
-    return load_hourly_features(get_engine())
+    return load_hourly_features(get_engine(dataset.database_url), dataset)
 
 
 def sarima_predictions(
@@ -408,15 +436,26 @@ def main() -> None:
                         help="Give SARIMA a 24-hour seasonal term. The AQI is "
                              "already a 24-hour mean, so this mostly models "
                              "the smoothing; off by default.")
+    parser.add_argument("--dataset", choices=sorted(DATASETS), default=STUDY.name,
+                        help="Which cities and hours to evaluate. Each writes to "
+                             "its own output directory.")
     args = parser.parse_args()
+    dataset = DATASETS[args.dataset]
+    output_dir = Path(dataset.output_dir)
 
-    features = load_features(args.csv)
+    features = load_features(args.csv, dataset)
     print(f"Feature rows: {len(features)}  cities: {features['city'].nunique()}")
 
     if args.write_csv:
         Path(args.write_csv).parent.mkdir(parents=True, exist_ok=True)
         features.to_csv(args.write_csv, index=False)
         print(f"Wrote {args.write_csv}")
+
+    features = keep_covered_cities(features, dataset)
+
+    if features.empty:
+        print("\nNo city has enough hours to evaluate.")
+        return
 
     data = build_horizon_dataset(features, horizons=tuple(args.horizons))
 
@@ -453,14 +492,14 @@ def main() -> None:
         print("\nNo horizon produced a usable evaluation.")
         return
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     pd.concat(summaries, ignore_index=True).to_csv(
-        OUTPUT_DIR / "horizon_forecast_results.csv", index=False)
+        output_dir / "horizon_forecast_results.csv", index=False)
     pd.concat(predictions, ignore_index=True).to_csv(
-        OUTPUT_DIR / "horizon_forecast_predictions.csv", index=False)
+        output_dir / "horizon_forecast_predictions.csv", index=False)
 
-    print(f"\nWrote {OUTPUT_DIR / 'horizon_forecast_results.csv'}")
-    print(f"Wrote {OUTPUT_DIR / 'horizon_forecast_predictions.csv'}")
+    print(f"\nWrote {output_dir / 'horizon_forecast_results.csv'}")
+    print(f"Wrote {output_dir / 'horizon_forecast_predictions.csv'}")
 
 
 if __name__ == "__main__":
