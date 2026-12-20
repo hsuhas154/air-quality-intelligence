@@ -12,11 +12,13 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
+from air_quality_intelligence.analysis.daily_aqi import MINIMUM_HOURS_FOR_DAILY_MEAN
 from air_quality_intelligence.analysis.features import (
     _build_temporal_aqi_table,
     _pm25_station_thresholds,
 )
 from air_quality_intelligence.analysis.significance import clock_block_interval
+from air_quality_intelligence.analysis.temporal import AVERAGING_HOURS
 from air_quality_intelligence.forecast.sarima import (
     MINIMUM_TRAINING_OBSERVATIONS,
     to_regular_hourly,
@@ -28,6 +30,11 @@ from air_quality_intelligence.live.ranges import RANGE_REACH, fit, walk
 METHOD = "sarima-v1"
 
 HORIZONS = (18, 24)
+
+# CPCB's minimum for a 24-hour mean. The study asks for all 24, but since
+# late October 2026 OpenAQ has had no readings from 18:00 to 19:00 UTC, and
+# one hour missing every night leaves no complete 24-hour window at all.
+MINIMUM_HOURS = {p: MINIMUM_HOURS_FOR_DAILY_MEAN for p, h in AVERAGING_HOURS.items() if h == 24}
 
 # A city whose last valid AQI is older than this gets no forecast that day.
 MAXIMUM_AGE_HOURS = 6
@@ -60,15 +67,19 @@ def category(aqi: float) -> str:
 
 
 def city_aqi(hours: pd.DataFrame) -> dict[str, pd.Series]:
-    """Each city's hourly AQI from the record, by the study's definition.
+    """Each city's hourly AQI from the record, close to the study's definition.
 
-    All six pollutants, complete averaging windows, and enough PM2.5 stations.
+    All six pollutants and enough PM2.5 stations, as in the study. A 24-hour
+    mean needs MINIMUM_HOURS of its hours instead of all of them; an 8-hour
+    mean still needs all eight.
     Unlike the study's table this does not stop at 500: a Delhi winter passes
     it, and those are the days a forecast matters most. The value stays
     uncapped, as CPCB's calculator computes it.
     """
 
-    table = _build_temporal_aqi_table(hours[["city", "hour", "pollutant", "value"]])
+    table = _build_temporal_aqi_table(
+        hours[["city", "hour", "pollutant", "value"]], MINIMUM_HOURS
+    )
 
     if table.empty:
         return {}

@@ -182,6 +182,9 @@ requires a **complete** 8-hour window for CO and O3, which is stricter than
 any published minimum and consistent with `analysis/temporal.py`, the module
 that builds the model target. That choice is the project's, not CPCB's.
 
+The study's hourly AQI asks for all 24 hours as well. The live forecast applies
+CPCB's 16 to the 24-hour pollutants, for the reason in `docs/live-forecast.md`.
+
 ## Averaging periods
 
 24-hour mean for PM2.5, PM10, NO2, SO2 and NH3; maximum 8-hour mean for CO and

@@ -1,6 +1,7 @@
 # The live forecast, and how it will be judged
 
-Written on 19 December 2026, before the first live forecast was issued.
+Written on 19 December 2026, before the first live forecast was issued. The
+16-hour rule below was added on 20 December, also before the first one.
 
 ## Why
 
@@ -24,8 +25,29 @@ of that run and that push is the evidence of when they were made.
   It is the model's own range, chosen by `scripts/check_range_coverage.py`.
   On June to September data it held 81 percent overall, but only 68 to 69
   percent in Bengaluru.
-- **The AQI is the study's:** all six pollutants, complete averaging windows,
-  enough PM2.5 stations. Above 500 it is kept as computed and shown as "500+".
+- **The AQI is the study's, with one difference:** all six pollutants and
+  enough PM2.5 stations, but a 24-hour mean needs 16 of its hours, not all 24.
+  Above 500 the AQI is kept as computed and shown as "500+".
+
+### Why 16 hours and not 24
+
+Since late October 2026 OpenAQ has had no CPCB readings from 18:00 to 19:00
+UTC, every night and in every city. The study's rule needs all 24 hours, so one
+hour missing a night leaves no AQI at all: a first run on real data, on 19
+December, issued nothing. Sixteen hours is CPCB's own minimum
+(`docs/aqi-references.md`), and the daily AQI here already used it. The 8-hour
+means for CO and O3 still need all eight hours, so there is no AQI from 18:00
+to 01:00 UTC. The forecasts start and end outside those hours.
+
+What it costs was measured by hiding that hour from the June to September data
+(`scripts/check_window_rule.py`): the AQI is off by 0.43 points on average and
+0.21 too low, at most 9. Filling the hour in from its neighbours came closer,
+0.20, but is a rule of our own making and, in the 60 days to 19 December, gave
+an AQI around forecast time on 75 percent of days against 82.
+
+The study keeps its stricter rule and none of its numbers change. The two are
+therefore not exactly the same quantity, and live scores should not be pooled
+with the study's.
 
 ## Rules that cannot bend
 

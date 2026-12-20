@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import pandas as pd
 
 AVERAGING_HOURS = {
@@ -17,13 +19,17 @@ AVERAGING_HOURS = {
 def strict_rolling_mean(
     series: pd.Series,
     hours: int,
+    minimum: int | None = None,
 ) -> pd.Series:
     """
     Calculate a rolling hourly mean only when every required hourly
-    observation is present.
+    observation is present, or at least `minimum` of them where one is given.
     """
     if hours <= 0:
         raise ValueError("hours must be positive.")
+
+    if minimum is not None and not 0 < minimum <= hours:
+        raise ValueError("minimum must be between 1 and hours.")
 
     if not isinstance(series.index, pd.DatetimeIndex):
         raise TypeError("Series index must be a DatetimeIndex.")
@@ -47,7 +53,7 @@ def strict_rolling_mean(
 
     result = hourly.rolling(
         window=hours,
-        min_periods=hours,
+        min_periods=minimum or hours,
     ).mean()
 
     result.index.name = series.index.name
@@ -62,6 +68,7 @@ def calculate_strict_averages(
     pollutant_col: str = "pollutant",
     value_col: str = "value",
     group_cols: tuple[str, ...] = (),
+    minimum_hours: Mapping[str, int] | None = None,
 ) -> pd.DataFrame:
     """
     Calculate strict CPCB-style rolling averages.
@@ -71,6 +78,9 @@ def calculate_strict_averages(
 
     Optional group_cols allow independent averaging by station,
     city, etc.
+
+    Every hour of a window is required, except for the pollutants named in
+    minimum_hours. The study names none; only the live forecast does.
     """
     required = {
         timestamp_col,
@@ -135,7 +145,7 @@ def calculate_strict_averages(
         series = group.set_index(timestamp_col)[value_col]
         series.index.name = timestamp_col
 
-        rolling = strict_rolling_mean(series, hours)
+        rolling = strict_rolling_mean(series, hours, (minimum_hours or {}).get(pollutant))
 
         valid = rolling.dropna()
 

@@ -158,3 +158,25 @@ def test_group_columns_are_processed_independently():
 
     assert values["A"] == 10.0
     assert values["B"] == 20.0
+
+
+def test_a_minimum_applies_only_to_the_pollutant_it_names():
+    """The study passes none, so one missing hour must still cost its window."""
+    hours = pd.date_range("2026-07-01", periods=24, freq="h", tz="UTC").delete(5)
+    frame = pd.concat(
+        [pd.DataFrame({"ts": hours, "pollutant": p, "value": 40.0}) for p in ("pm25", "pm10")]
+    )
+
+    assert calculate_strict_averages(frame).empty
+
+    relaxed = calculate_strict_averages(frame, minimum_hours={"pm25": 16})
+
+    assert set(relaxed["pollutant"]) == {"pm25"}
+    assert relaxed["ts"].min() == hours[0] + pd.Timedelta(hours=16)
+
+
+def test_a_minimum_longer_than_the_window_is_refused():
+    series = pd.Series([1.0], index=pd.date_range("2026-07-01", periods=1, freq="h", tz="UTC"))
+
+    with pytest.raises(ValueError, match="minimum"):
+        strict_rolling_mean(series, 8, 9)

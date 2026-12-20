@@ -62,6 +62,30 @@ def test_each_forecast_says_when_it_looks_to_and_how_sure_it_is():
     assert (made["persistence"] == live.city_aqi(record())["Delhi"].loc[origin]).all()
 
 
+def test_an_hour_missing_every_night_does_not_stop_the_forecast():
+    """OpenAQ has had no 18:00 UTC readings since late October 2026."""
+    nightly = record().query("hour.dt.hour != 18")
+    made = live.issue(nightly, NONE_YET, ("Delhi",), NOW)
+
+    assert made["sarima"].notna().all()
+    assert (made["origin"] == pd.Timestamp("2026-12-19T09:00:00Z")).all()
+
+
+def test_a_mean_still_needs_sixteen_of_its_hours_and_ozone_all_eight():
+    hours = record(days=3)
+    last = hours["hour"].max()
+    ago = (last - hours["hour"]) / pd.Timedelta(hours=1)
+
+    def newest(gone):
+        return live.city_aqi(hours[~gone])["Delhi"].get(last, np.nan)
+
+    pm10, ozone = hours["pollutant"] == "pm10", hours["pollutant"] == "o3"
+
+    assert np.isfinite(newest(pm10 & ago.between(1, 8)))
+    assert np.isnan(newest(pm10 & ago.between(1, 9)))
+    assert np.isnan(newest(ozone & (ago == 3)))
+
+
 def test_a_city_is_forecast_once_a_day_however_often_the_job_runs():
     """A second run could otherwise quietly replace a forecast that looked bad."""
     first = live.issue(record(), NONE_YET, ("Delhi",), NOW)

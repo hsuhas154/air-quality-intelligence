@@ -463,6 +463,7 @@ def _city_hourly_concentrations(
 
 def _build_temporal_aqi_table(
     measurements: pd.DataFrame,
+    minimum_hours: dict[str, int] | None = None,
 ) -> pd.DataFrame:
     """
     Build city-hour CPCB-style AQI inputs.
@@ -479,7 +480,8 @@ def _build_temporal_aqi_table(
         O3, CO = 8h
 
     The resulting AQI is associated with the END of the required
-    trailing averaging window.
+    trailing averaging window. minimum_hours is for the live forecast only:
+    passing it here for the study would change the study's target.
     """
 
     # The input is already one row per city, hour and pollutant, produced by
@@ -515,6 +517,7 @@ def _build_temporal_aqi_table(
     temporal = calculate_strict_averages(
         temporal_input,
         group_cols=("city",),
+        minimum_hours=minimum_hours,
     )
 
     if temporal.empty:

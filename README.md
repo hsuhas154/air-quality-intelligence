@@ -154,7 +154,9 @@ A backtest can always be suspected of having been fitted to its answers. So
 once a day a scheduled job forecasts the AQI 18 and 24 hours ahead in all seven
 cities, and commits the forecasts to the `live-record` branch before the
 outcome exists. A forecast is never changed, a missed day stays missed, and
-outcomes are taken once, two days later.
+outcomes are taken once, two days later. Its AQI accepts 24-hour means with 16
+of their hours, CPCB's minimum, because OpenAQ has lacked one hour a night since
+late October 2026; the study still requires all 24.
 
 Whether SARIMA beats persistence there is judged once, when 90 days have
 settled, by a rule written before the first forecast: `docs/live-forecast.md`.
