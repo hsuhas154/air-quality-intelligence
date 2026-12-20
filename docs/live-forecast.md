@@ -39,7 +39,10 @@ hour missing a night leaves no AQI at all: a first run on real data, on 19
 December, issued nothing. Sixteen hours is CPCB's own minimum
 (`docs/aqi-references.md`), and the daily AQI here already used it. The 8-hour
 means for CO and O3 still need all eight hours, so there is no AQI from 18:00
-to 01:00 UTC. The forecasts start and end outside those hours.
+to 01:00 UTC. A forecast normally starts from about 09:00 or 10:00 and ends
+outside those hours. One that starts from 07:00 or earlier, because readings
+came in late, has an 18-hour target inside them and is recorded as having no
+outcome.
 
 What it costs was measured by hiding that hour from the June to September data
 (`scripts/check_window_rule.py`): the AQI is off by 0.43 points on average and
