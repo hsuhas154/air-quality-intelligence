@@ -24,7 +24,9 @@ of that run and that push is the evidence of when they were made.
 - **A likely range** comes with SARIMA's, meant to hold 80 percent of outcomes.
   It is the model's own range, chosen by `scripts/check_range_coverage.py`.
   On June to September data it held 81 percent overall, but only 68 to 69
-  percent in Bengaluru.
+  percent in Bengaluru. Checked again with the 16-hour rule below (`--live-rule`)
+  it held 83 percent at 18 hours and 81 at 24, and least in Bengaluru and
+  Hyderabad, 74 to 77.
 - **The AQI is the study's, with one difference:** all six pollutants and
   enough PM2.5 stations, but a 24-hour mean needs 16 of its hours, not all 24.
   Above 500 the AQI is kept as computed and shown as "500+".

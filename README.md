@@ -162,7 +162,8 @@ Whether SARIMA beats persistence there is judged once, when 90 days have
 settled, by a rule written before the first forecast: `docs/live-forecast.md`.
 Until then the dashboard's running count is only that. Each forecast carries a
 likely range meant to hold 80 percent of outcomes; on 9,510 June to September
-forecasts it held 81 (`scripts/check_range_coverage.py`).
+forecasts it held 81, and 82 under the live rule
+(`scripts/check_range_coverage.py --live-rule`).
 
 To run a day by hand, into any directory:
 

@@ -14,14 +14,19 @@ Uses the June to September forecasts' own folds at 24 hours, in all seven
 cities. Each model is fitted before the hours it is checked on.
 
     python scripts/check_range_coverage.py
+
+With --live-rule the same folds and the same rule are applied to the AQI the
+live job computes: 18:00 UTC hidden, and 16 of 24 hours accepted.
 """
 
 from __future__ import annotations
 
+import argparse
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
+from check_window_rule import aqi, concentrations, enough_stations, hidden
 
 from air_quality_intelligence.analysis.horizon import (
     AQI_COLUMN,
@@ -30,6 +35,7 @@ from air_quality_intelligence.analysis.horizon import (
 )
 from air_quality_intelligence.config.datasets import REPLICATION, STUDY
 from air_quality_intelligence.forecast.sarima import to_regular_hourly
+from air_quality_intelligence.live.forecast import MINIMUM_HOURS
 from air_quality_intelligence.live.ranges import RANGE_LEVEL, RANGE_REACH, Fitted, fit, walk
 
 HORIZONS = (18, 24)
@@ -67,15 +73,29 @@ def recent_scale(fitted: Fitted, horizons: tuple[int, ...]) -> dict[int, float]:
     return scales
 
 
-def folds_of(path: str, per_city: int) -> list[tuple]:
+def live_series(table: pd.DataFrame) -> dict[str, pd.Series]:
+    """Each city's AQI as the live job would have had it."""
+
+    made = enough_stations(table, aqi(hidden(concentrations(table)), MINIMUM_HOURS))
+
+    return {
+        c: to_regular_hourly(g) for c, g in made.rename("aqi").reset_index().groupby("city")
+    }
+
+
+def folds_of(path: str, per_city: int, live_rule: bool) -> list[tuple]:
     """City, series, training cutoff and last test hour for every fold."""
 
-    data = build_horizon_dataset(pd.read_csv(path, parse_dates=["hour"]), horizons=HORIZONS)
+    table = pd.read_csv(path, parse_dates=["hour"])
+    data = build_horizon_dataset(table, horizons=HORIZONS)
     evaluable = data.dropna(subset=[AQI_COLUMN, "target_aqi_24h"])
     folds = create_expanding_folds(
         data, evaluable, test_observations_per_city=per_city, number_of_folds=10
     )
     series = {c: to_regular_hourly(g, value_column=AQI_COLUMN) for c, g in data.groupby("city")}
+
+    if live_rule:
+        series = live_series(table)
 
     return [
         (city, series[city], cutoff, group["hour"].max())
@@ -109,9 +129,9 @@ def choose(coverage: pd.DataFrame) -> str:
     return str((coverage[["M", "R"]] - RANGE_LEVEL).abs().max().idxmin())
 
 
-def main() -> None:
-    jobs = folds_of(f"{STUDY.output_dir}/feature_table.csv", 67)
-    jobs += folds_of(f"{REPLICATION.output_dir}/feature_table.csv.gz", 66)
+def main(live_rule: bool) -> None:
+    jobs = folds_of(f"{STUDY.output_dir}/feature_table.csv", 67, live_rule)
+    jobs += folds_of(f"{REPLICATION.output_dir}/feature_table.csv.gz", 66, live_rule)
 
     with ProcessPoolExecutor(8) as pool:
         rows = pd.concat(pool.map(check, jobs), ignore_index=True)
@@ -125,4 +145,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live-rule", action="store_true", help="Use the live job's AQI.")
+    main(parser.parse_args().live_rule)
