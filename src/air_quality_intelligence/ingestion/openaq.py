@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 
@@ -30,17 +31,44 @@ CHUNK_DAYS = 10
 # come back. They share one clock, so they never exceed it.
 WORKERS = 15
 
-# OpenAQ allows 60 requests a minute and says in each response how many are
-# left. Every thread waits on the same clock, so running several at once never
-# turns into a burst of refusals.
+# OpenAQ's free tier allows 60 requests a minute and 2,000 an hour for each
+# key, and going over again and again can get the account suspended. Pacing to
+# the minute alone ran at about 2,900 an hour on 19 December 2026, and the
+# account was suspended the next day. Every request this process sends is now
+# counted against both limits, with a margin, before it is sent.
+LIMITS = ((55, 60.0), (1800, 3600.0))
+
+# OpenAQ also says in each response how many requests are left. Every thread
+# waits on the same clock, so running several at once never turns into a
+# burst of refusals.
 _pause_lock = threading.Lock()
 _pause_until = 0.0
+_sent: deque[float] = deque()
 
 
 def _wait_for_quota() -> None:
-    wait = _pause_until - time.monotonic()
+    """Wait until one more request stays inside every limit, and count it."""
 
-    if wait > 0:
+    while True:
+        with _pause_lock:
+            now = time.monotonic()
+            longest = max(seconds for _, seconds in LIMITS)
+
+            while _sent and now - _sent[0] >= longest:
+                _sent.popleft()
+
+            wait = _pause_until - now
+
+            for count, seconds in LIMITS:
+                recent = [moment for moment in _sent if now - moment < seconds]
+
+                if len(recent) >= count:
+                    wait = max(wait, recent[len(recent) - count] + seconds - now)
+
+            if wait <= 0:
+                _sent.append(now)
+                return
+
         time.sleep(wait)
 
 

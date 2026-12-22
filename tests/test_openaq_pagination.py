@@ -1,3 +1,4 @@
+from collections import deque
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -198,8 +199,16 @@ def _serve(monkeypatch, responses):
             )
 
     monkeypatch.setattr(httpx, "Client", FakeClient)
+    clock = [0.0]
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
     monkeypatch.setattr(openaq, "_pause_until", 0.0)
-    monkeypatch.setattr(openaq.time, "sleep", slept.append)
+    monkeypatch.setattr(openaq, "_sent", deque())
+    monkeypatch.setattr(openaq.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(openaq.time, "sleep", sleep)
     return slept, queue
 
 
@@ -301,3 +310,29 @@ def test_a_station_whose_sensor_list_fails_is_read_from_its_own_record(monkeypat
     )
     window = datetime(2026, 7, 1, tzinfo=UTC), datetime(2026, 7, 2, tzinfo=UTC)
     assert [sensor["id"] for sensor in openaq.sensors_of(1, *window)] == [10]
+
+
+def test_requests_stay_under_the_hourly_limit_not_only_the_minute(monkeypatch):
+    """Pacing to the minute alone sent about 2,900 an hour, and OpenAQ allows 2,000."""
+    clock = [0.0]
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(openaq, "LIMITS", ((3, 60.0), (5, 3600.0)))
+    monkeypatch.setattr(openaq, "_pause_until", 0.0)
+    monkeypatch.setattr(openaq, "_sent", deque())
+    monkeypatch.setattr(openaq.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(openaq.time, "sleep", sleep)
+    sent_at = []
+
+    for _ in range(6):
+        openaq._wait_for_quota()
+        sent_at.append(clock[0])
+
+    assert sent_at[:3] == [0.0, 0.0, 0.0]
+    assert sent_at[3:5] == [60.0, 60.0]
+    assert sent_at[5] == 3600.0
+    assert all(sum(0 <= sent_at[j] - sent_at[i] < 3600 for j in range(6)) <= 5 for i in range(6))
