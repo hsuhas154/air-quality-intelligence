@@ -160,13 +160,29 @@ def test_an_outcome_waits_two_days_is_written_once_and_is_never_revised():
     assert live.settle(record(pm10=10.0), made, settled, NOW + timedelta(days=5)).empty
 
 
-def test_an_hour_that_never_got_an_aqi_is_given_up_on_after_a_week():
+def test_an_hour_that_never_got_an_aqi_is_given_up_on_after_a_week_of_data():
     made = live.issue(record(), NONE_YET, ("Delhi",), NOW)
+    later = record(last="2026-12-29T09:00:00Z")
+    no_ozone = (later["pollutant"] == "o3") & later["hour"].isin(made["target"])
+    later = later[~no_ozone]
 
-    assert live.settle(record(), made, NO_OUTCOMES, NOW + timedelta(days=5)).empty
-    given_up = live.settle(record(), made, NO_OUTCOMES, NOW + timedelta(days=9))
+    six_days = later[later["hour"] < pd.Timestamp("2026-12-25", tz="UTC")]
+
+    assert live.settle(six_days, made, NO_OUTCOMES, NOW + timedelta(days=9)).empty
+    given_up = live.settle(later, made, NO_OUTCOMES, NOW + timedelta(days=10))
     assert len(given_up) == 2 and given_up["observed"].isna().all()
     assert live.scored(made, given_up).empty
+
+
+def test_an_outage_never_gives_up_an_outcome_the_readings_will_bring():
+    """OpenAQ refused every request from 20 December, the day of the first forecasts."""
+    made = live.issue(record(), NONE_YET, ("Delhi",), NOW)
+    during = live.settle(record(), made, NO_OUTCOMES, NOW + timedelta(days=30))
+    restored = record(days=40, last="2027-01-18T09:00:00Z")
+    after = live.settle(restored, made, during, NOW + timedelta(days=30))
+
+    assert during.empty
+    assert len(after) == 2 and after["observed"].notna().all()
 
 
 def test_the_track_record_counts_days_and_not_cities():

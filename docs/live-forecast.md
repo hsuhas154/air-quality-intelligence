@@ -2,8 +2,9 @@
 
 Written on 19 December 2026, before the first live forecast was issued. The
 16-hour rule below was added on 20 December, also before the first one. On 22
-December the backup runs and the same-day retry in rules 2 and 3 were added;
-neither changes how a forecast is made.
+December the backup runs and the same-day retry in rules 2 and 3 were added,
+and rule 4 now counts its week in the city's data rather than on the calendar,
+after OpenAQ suspended access; none of these changes how a forecast is made.
 
 ## Why
 
@@ -72,8 +73,9 @@ with the study's.
    failed, that is recorded with the reason and never filled in afterwards.
    A run that could read no measurement at all is marked as failed on GitHub.
 4. **An outcome is taken once,** two days after the target hour, when late
-   readings have arrived. An hour still without an AQI after a week is
-   recorded as having none.
+   readings have arrived. An hour still without an AQI once the record holds a
+   week of that city's readings after it is recorded as having none. While no
+   readings can be fetched, no outcome is given up.
 5. **A change of method gets a new name** in the `method` column and starts its
    record from zero. The present one is `sarima-v1`. The libraries that do the
    arithmetic are pinned in `constraints-live.txt`, because a new version of

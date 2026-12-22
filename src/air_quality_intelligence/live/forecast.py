@@ -40,7 +40,8 @@ MINIMUM_HOURS = {p: MINIMUM_HOURS_FOR_DAILY_MEAN for p, h in AVERAGING_HOURS.ite
 MAXIMUM_AGE_HOURS = 6
 
 # Readings settle for two days before an outcome is taken from them, and an
-# hour that still has no AQI after a week is recorded as having none.
+# hour that still has no AQI when the record holds a week of the city's
+# readings after it is recorded as having none.
 SETTLE_HOURS = 48
 GIVE_UP_HOURS = 24 * 7
 
@@ -194,9 +195,15 @@ def issue(
 def settle(
     hours: pd.DataFrame, forecasts: pd.DataFrame, outcomes: pd.DataFrame, now: datetime
 ) -> pd.DataFrame:
-    """Outcomes for target hours old enough to be settled. Existing ones stay."""
+    """Outcomes for target hours old enough to be settled. Existing ones stay.
+
+    The week before giving up on an hour is counted in the city's own data, not
+    on the calendar: while no readings can be fetched, nothing is given up, and
+    the hours are scored once the readings arrive.
+    """
 
     moment = pd.Timestamp(now)
+    newest = pd.to_datetime(hours["hour"], utc=True).groupby(hours["city"]).max()
     known = set(zip(outcomes["city"], pd.to_datetime(outcomes["target"], utc=True), strict=True))
     due = forecasts.dropna(subset=["target"])[["city", "target"]].drop_duplicates()
     due["target"] = pd.to_datetime(due["target"], utc=True)
@@ -211,7 +218,9 @@ def settle(
 
         observed = series[city].get(target, np.nan) if city in series else np.nan
 
-        if np.isnan(observed) and age < GIVE_UP_HOURS:
+        covered = (newest.get(city, target) - target) / pd.Timedelta(hours=1)
+
+        if np.isnan(observed) and covered < GIVE_UP_HOURS:
             continue
 
         rows.append((city, target, observed, moment.floor("s")))
