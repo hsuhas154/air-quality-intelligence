@@ -80,6 +80,11 @@ st.caption(
     "every result in the tiles, charts and tables is computed from the committed "
     "run outputs by the same code the command-line evaluation uses."
 )
+st.caption(
+    "Air quality data: CPCB's monitoring network, through "
+    "[OpenAQ](https://openaq.org). Weather: [Open-Meteo](https://open-meteo.com), "
+    "CC BY 4.0."
+)
 
 if data.missing:
     st.warning(

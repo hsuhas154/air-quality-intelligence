@@ -171,8 +171,8 @@ To run a day by hand, into any directory:
 python scripts/run_live_forecast.py --record /tmp/record
 ```
 
-The first run reads 60 days of history, which takes an hour or two at OpenAQ's
-rate limit. Later ones read three days.
+The first run reads 60 days of history, about 5,000 requests, which takes
+about three hours under OpenAQ's hourly limit. Later ones read three days.
 
 ## What is built
 
@@ -197,6 +197,22 @@ rate limit. Later ones read three days.
 | One-hour evaluation scripts and `analysis/forecast.py` | retired to `results/retired_scripts/`, with the reasons there; the one-hour horizon is 96 percent window overlap |
 
 ## Data
+
+### Sources
+
+- **Air quality:** the Central Pollution Control Board's (CPCB) continuous
+  monitoring network, whose stations are run by CPCB, state pollution control
+  boards and partner institutes such as IITM, through
+  [OpenAQ](https://openaq.org), which collects and serves them. The live
+  forecast reads them through OpenAQ every day.
+- **Weather:** [Open-Meteo](https://open-meteo.com), licensed CC BY 4.0.
+- **AQI definition:** CPCB, as traced in `docs/aqi-references.md`.
+
+OpenAQ's free tier allows 60 requests a minute and 2,000 an hour. The client
+stays under both; large historical downloads belong in OpenAQ's archive on AWS
+rather than the API.
+
+### What was used
 
 Two cities, Delhi and Bengaluru. 2.39 million pollutant measurements from 77
 reporting stations, plus hourly weather, over a 91-day ingestion window.
