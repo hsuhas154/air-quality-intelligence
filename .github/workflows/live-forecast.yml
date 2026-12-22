@@ -5,8 +5,12 @@ name: Live forecast
 
 on:
   schedule:
-    # 12:17 UTC, 17:47 in India. Scheduled runs can start late.
+    # 12:17 UTC, 17:47 in India, then two backups. GitHub has started runs
+    # five and nine hours late. A backup does nothing once every city has
+    # today's forecast.
     - cron: "17 12 * * *"
+    - cron: "17 14 * * *"
+    - cron: "17 16 * * *"
   workflow_dispatch:
 
 permissions:

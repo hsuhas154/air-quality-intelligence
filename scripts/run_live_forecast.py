@@ -37,6 +37,7 @@ from air_quality_intelligence.live.forecast import (
     FORECAST_COLUMNS,
     OUTCOME_COLUMNS,
     append_only,
+    forecast_today,
     issue,
     settle,
 )
@@ -120,6 +121,14 @@ def main(record: Path, now: datetime) -> int:
         raise RuntimeError("OPENAQ_API_KEY is required.")
 
     record.mkdir(parents=True, exist_ok=True)
+    past = read(record / "forecasts.csv", FORECAST_COLUMNS)
+
+    # The schedule starts the job more than once a day, in case GitHub starts
+    # one late or not at all. Only the first that forecasts every city works.
+    if set(LIVE_CITIES) <= forecast_today(past, now):
+        print("Every city already has today's forecast. Nothing to do.")
+        return 0
+
     stored = read_hours(record)
     start = now - timedelta(days=HISTORY_DAYS)
 
@@ -141,10 +150,18 @@ def main(record: Path, now: datetime) -> int:
     for key, reason in failed.items():
         print(f"  could not read {key}: {reason[:160]}")
 
+    # Lines starting "::" become notes on the run's page and in GitHub's email.
+    nothing_read = not sensors.empty and len(failed) == len(sensors)
+
+    if nothing_read:
+        first = next(iter(failed.values()))
+        print(f"::error::No sensor could be read. OpenAQ's first answer: {first[:200]}")
+    elif len(failed) > len(sensors) / 2:
+        print(f"::warning::{len(failed)} of {len(sensors)} sensors could not be read.")
+
     hours = merge(stored, fresh, now)
     write_hours(record, hours)
 
-    past = read(record / "forecasts.csv", FORECAST_COLUMNS)
     outcomes = read(record / "outcomes.csv", OUTCOME_COLUMNS)
     settled = settle(hours, past, outcomes, now)
     new = issue(hours, past, LIVE_CITIES, now)
@@ -162,8 +179,8 @@ def main(record: Path, now: datetime) -> int:
         shown = ["city", "origin", "horizon", "persistence", "sarima", "low", "high", "note"]
         print(new[shown].to_string(index=False))
 
-    # A day on which nothing could be forecast should show as a failed run.
-    return 0 if made or new.empty else 1
+    # A run that read nothing, or could forecast nothing, should show as failed.
+    return 1 if nothing_read or (not made and not new.empty) else 0
 
 
 if __name__ == "__main__":

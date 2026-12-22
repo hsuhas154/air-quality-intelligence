@@ -97,6 +97,16 @@ def test_a_city_is_forecast_once_a_day_however_often_the_job_runs():
     assert len(tomorrow) == 2
 
 
+def test_a_city_missed_by_one_run_can_still_be_forecast_later_that_day():
+    """The missed row stays; only a real forecast closes the day."""
+    missed = live.issue(record(last="2026-12-18T20:00:00Z"), NONE_YET, ("Delhi",), NOW)
+    later = live.issue(record(), missed, ("Delhi",), NOW + timedelta(hours=2))
+
+    assert missed["sarima"].isna().all()
+    assert later["sarima"].notna().all()
+    assert live.issue(record(), live.append_only(missed, later), ("Delhi",), NOW).empty
+
+
 def test_a_city_without_a_recent_aqi_is_recorded_as_missed():
     made = live.issue(record(last="2026-12-18T20:00:00Z"), NONE_YET, ("Delhi", "Pune"), NOW)
 
@@ -274,3 +284,29 @@ def test_a_reader_sees_whole_numbers_and_why_a_city_is_missing():
     assert table.loc["Delhi", "Last AQI"] == "500+"
     assert table.loc["Delhi", "Category, 18h"] == "Severe"
     assert "no AQI" in table.loc["Pune", "Note"]
+
+
+def test_a_run_that_reads_nothing_fails_and_says_why(offline, monkeypatch, tmp_path, capsys):
+    """The 20 December evening run read nothing and still showed as passed."""
+    assert job.main(tmp_path, NOW) == 0
+
+    def refused(sensors, start, end, progress=print):
+        reason = "HTTPStatusError: Client error '401 Unauthorized'"
+        nothing = pd.DataFrame(columns=job.CITY_HOUR_COLUMNS)
+        return nothing, dict.fromkeys(range(len(sensors)), reason)
+
+    monkeypatch.setattr(job, "collect", refused)
+
+    assert job.main(tmp_path, NOW + timedelta(days=1)) == 1
+    assert "::error::No sensor could be read" in capsys.readouterr().out
+    assert len(pd.read_csv(tmp_path / "runs.csv")) == 2
+
+
+def test_a_backup_run_after_every_city_is_forecast_reads_nothing(offline, tmp_path):
+    assert job.main(tmp_path, NOW) == 0
+    before = (tmp_path / "forecasts.csv").read_text()
+
+    assert job.main(tmp_path, NOW + timedelta(hours=2)) == 0
+    assert len(offline["starts"]) == 1
+    assert (tmp_path / "forecasts.csv").read_text() == before
+    assert len(pd.read_csv(tmp_path / "runs.csv")) == 1

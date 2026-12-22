@@ -157,6 +157,19 @@ def _forecast_or_reason(city: str, series: pd.Series | None, now: pd.Timestamp) 
         return [{"city": city, "horizon": horizon, "note": note} for horizon in HORIZONS]
 
 
+def forecast_today(past: pd.DataFrame, now: datetime) -> set[str]:
+    """Cities that already have a forecast for the day of `now`, in UTC.
+
+    A row that only records why a city was missed does not count: a later run
+    that day may still forecast it, before anything about the outcome is known.
+    """
+
+    today = f"{pd.Timestamp(now):%Y-%m-%d}"
+    made = (past["issue_date"].astype(str) == today) & past["sarima"].notna()
+
+    return set(past.loc[made, "city"])
+
+
 def issue(
     hours: pd.DataFrame, past: pd.DataFrame, cities: tuple[str, ...], now: datetime
 ) -> pd.DataFrame:
@@ -164,7 +177,7 @@ def issue(
 
     moment = pd.Timestamp(now)
     today = f"{moment:%Y-%m-%d}"
-    already = set(past.loc[past["issue_date"].astype(str) == today, "city"])
+    already = forecast_today(past, moment)
     series = city_aqi(hours)
     rows = [
         row

@@ -1,7 +1,9 @@
 # The live forecast, and how it will be judged
 
 Written on 19 December 2026, before the first live forecast was issued. The
-16-hour rule below was added on 20 December, also before the first one.
+16-hour rule below was added on 20 December, also before the first one. On 22
+December the backup runs and the same-day retry in rules 2 and 3 were added;
+neither changes how a forecast is made.
 
 ## Why
 
@@ -17,6 +19,10 @@ measurements for Delhi, Bengaluru, Mumbai, Pune, Hyderabad, Chennai and
 Kolkata, and forecasts the AQI 18 and 24 hours after each city's last valid
 hour. It commits the forecasts to the `live-record` branch. GitHub's own log
 of that run and that push is the evidence of when they were made.
+
+GitHub starts scheduled jobs late, by five and nine hours on the first two
+days, so the job is also started at 14:17 and 16:17 UTC. Once every city has
+the day's forecast, those runs do nothing.
 
 - **Two forecasts are recorded:** persistence, which is the AQI at that last
   hour, and SARIMA, fitted on the last 60 days with the study's three orders
@@ -58,10 +64,13 @@ with the study's.
 
 1. **A forecast is never changed or removed.** The file is only added to.
 2. **One forecast per city per day.** Running the job again does nothing for a
-   city already forecast that day.
-3. **Missed days stay missed.** If the job did not run, or a city had no AQI in
-   the last six hours, or its model failed, that is recorded with the reason
-   and never filled in afterwards.
+   city already forecast that day. A run that could not forecast a city records
+   why; a later run on the same UTC day may still forecast it, since nothing
+   about the outcome is known yet. The row saying why stays.
+3. **Missed days stay missed.** If no run forecast a city on a day, because the
+   job did not run, or the city had no AQI in the last six hours, or its model
+   failed, that is recorded with the reason and never filled in afterwards.
+   A run that could read no measurement at all is marked as failed on GitHub.
 4. **An outcome is taken once,** two days after the target hour, when late
    readings have arrived. An hour still without an AQI after a week is
    recorded as having none.
