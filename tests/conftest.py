@@ -13,3 +13,5 @@ def no_openaq_pacing(monkeypatch):
     monkeypatch.setattr(openaq, "LIMITS", ((10**9, 60.0),))
     monkeypatch.setattr(openaq, "_pause_until", 0.0)
     monkeypatch.setattr(openaq, "_sent", openaq.deque())
+    monkeypatch.setattr(openaq, "_counts", openaq.Counter())
+    monkeypatch.setattr(openaq, "_stopped", None)

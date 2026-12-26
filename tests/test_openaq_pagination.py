@@ -1,5 +1,6 @@
-from collections import deque
+from collections import Counter, deque
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pandas as pd
@@ -207,6 +208,8 @@ def _serve(monkeypatch, responses):
 
     monkeypatch.setattr(openaq, "_pause_until", 0.0)
     monkeypatch.setattr(openaq, "_sent", deque())
+    monkeypatch.setattr(openaq, "_counts", Counter())
+    monkeypatch.setattr(openaq, "_stopped", None)
     monkeypatch.setattr(openaq.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(openaq.time, "sleep", sleep)
     return slept, queue
@@ -215,7 +218,7 @@ def _serve(monkeypatch, responses):
 def test_being_rate_limited_waits_for_the_reset_and_is_not_a_failure(monkeypatch):
     """Sixty a minute: giving up after eight seconds lost whole sensors."""
     refused = (429, {"x-ratelimit-reset": "40"}, [])
-    slept, queue = _serve(monkeypatch, [refused] * 7 + [(200, {}, [{"id": 1}])])
+    slept, queue = _serve(monkeypatch, [refused, (200, {}, [{"id": 1}])])
 
     assert openaq._get_results("/locations") == [{"id": 1}]
     assert not queue
@@ -260,12 +263,106 @@ def test_only_sensors_alive_in_the_window_are_asked_for(monkeypatch):
     assert [s["id"] for s in found] == [1]
 
 
-def test_a_server_timeout_is_retried(monkeypatch):
-    """OpenAQ answers 408 when its own query runs too long. Treating every
-    code below 500 as final lost 53 sensors in one download."""
-    _, queue = _serve(monkeypatch, [(408, {}, []), (200, {}, [{"id": 1}])])
-    assert openaq._get_results("/locations") == [{"id": 1}]
-    assert not queue
+def test_repeated_refusals_stop_the_run(monkeypatch):
+    """OpenAQ suspends accounts that go over the limit again and again."""
+    _, queue = _serve(monkeypatch, [(429, {"x-ratelimit-reset": "40"}, [])] * 10)
+    with pytest.raises(openaq.OpenAQStopped, match="429"):
+        openaq._get_results("/locations")
+    assert len(queue) == 10 - openaq.MAX_REFUSALS
+
+    with pytest.raises(openaq.OpenAQStopped):
+        openaq._get_results("/locations")
+    assert len(queue) == 10 - openaq.MAX_REFUSALS
+
+
+@pytest.mark.parametrize("code", [401, 403])
+def test_a_key_that_is_not_accepted_ends_the_whole_run_at_one_request(monkeypatch, code):
+    """After the suspension each run still asked for all 852 sensors."""
+    monkeypatch.setattr(openaq, "WORKERS", 1)
+    _, queue = _serve(monkeypatch, [(code, {}, [])] * 60)
+    failed = openaq.run_all(
+        dict.fromkeys(range(50)), lambda n: openaq._get_results(f"/sensors/{n}"), print
+    )
+    assert len(failed) == 50
+    assert len(queue) == 59
+
+
+def test_a_query_that_timed_out_is_never_sent_again(monkeypatch):
+    _, queue = _serve(monkeypatch, [(408, {}, [])] * 4)
+    failed = openaq.run_all({"a": None}, lambda _: openaq._get_results("/locations"), print)
+    assert "QueryTooSlow" in failed["a"]
+    assert len(queue) == 3
+
+
+def test_repeated_timeouts_stop_the_run(monkeypatch):
+    monkeypatch.setattr(openaq, "WORKERS", 1)
+    _, queue = _serve(monkeypatch, [(408, {}, [])] * 60)
+    failed = openaq.run_all(
+        dict.fromkeys(range(50)), lambda n: openaq._get_results(f"/sensors/{n}"), print
+    )
+    assert len(failed) == 50
+    assert len(queue) == 60 - openaq.MAX_TIMEOUTS
+
+
+def _sensor_behind_a_slow_server(monkeypatch, longest):
+    """Serve one sensor, timing out on any window longer than `longest`."""
+    data = _observations(10 * 96)
+    asked = []
+
+    def page(sensor_id, start, end, page, limit):
+        asked.append((start, end))
+
+        if end - start > longest:
+            raise openaq.QueryTooSlow("408")
+
+        return [
+            row for row in data
+            if start <= pd.Timestamp(row["period"]["datetimeFrom"]["utc"]) <= end
+        ]
+
+    monkeypatch.setattr(openaq, "_fetch_measurement_page", page)
+    return data, asked
+
+
+def test_a_window_that_timed_out_is_asked_for_once_more_as_two_halves(monkeypatch):
+    data, asked = _sensor_behind_a_slow_server(monkeypatch, timedelta(days=5))
+    start = datetime(2026, 7, 1, tzinfo=UTC)
+    df = fetch_sensor_measurements(1, start, start + timedelta(days=10))
+    assert len(df) == df["ts"].nunique() == len(data)
+    assert len(asked) == len(set(asked)) == 3
+
+
+def test_a_window_whose_half_times_out_too_is_given_up(monkeypatch):
+    _, asked = _sensor_behind_a_slow_server(monkeypatch, timedelta(days=1))
+    start = datetime(2026, 7, 1, tzinfo=UTC)
+    with pytest.raises(openaq.QueryTooSlow):
+        fetch_sensor_measurements(1, start, start + timedelta(days=10))
+    assert len(asked) == 2
+
+
+def test_only_what_may_still_pass_is_tried_again(monkeypatch):
+    tried = Counter()
+
+    def worker(name):
+        tried[name] += 1
+        if name == "server" and tried[name] == 1:
+            raise httpx.ConnectError("lost")
+        if name == "broken":
+            raise ValueError("not a network matter")
+        return name
+
+    kept = []
+    failed = openaq.run_all(
+        dict.fromkeys(["fine", "server", "broken"]), worker, lambda task, result: kept.append(task)
+    )
+    assert sorted(kept) == ["fine", "server"]
+    assert list(failed) == ["broken"]
+    assert tried == {"fine": 1, "server": 2, "broken": 1}
+
+
+def test_the_limits_stay_well_inside_what_openaq_allows():
+    source = (Path(openaq.__file__)).read_text()
+    assert "LIMITS = ((40, 60.0), (1000, 3600.0))" in source
 
 
 def test_a_long_window_is_read_in_short_chunks_with_nothing_lost_or_doubled(monkeypatch):

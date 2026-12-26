@@ -24,6 +24,7 @@ from air_quality_intelligence.ingestion.openaq import (
     fetch_sensor_measurements,
     run_all,
     sensors_of,
+    usage,
 )
 
 
@@ -161,10 +162,11 @@ def main(dataset: Dataset) -> int:
         print(f"  {line}")
 
     print(f"Fetches failed: {len(failures)}")
+    print(usage())
 
     if failures:
         print(
-            "\n  WARNING: these failed twice. They are not stations without data. "
+            "\n  WARNING: these could not be read. They are not stations without data. "
             "Run the same command again to fetch only what is missing."
         )
 

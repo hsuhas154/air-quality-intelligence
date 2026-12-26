@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 
@@ -15,11 +15,7 @@ MAX_PAGE_SIZE = 1000
 POLLUTANTS = frozenset({"pm25", "pm10", "no2", "so2", "o3", "co"})
 
 # A request that fails on the server or in transit is tried this many times.
-MAX_ATTEMPTS = 5
-
-# Client-error codes that mean "try again" rather than "this is wrong". OpenAQ
-# answers 408 when its own query runs too long.
-TRANSIENT_CODES = frozenset({408, 425})
+MAX_ATTEMPTS = 3
 
 # A sensor is read this many days at a time. The further into a result a page
 # lies, the longer OpenAQ takes to reach it, until it times out: a 90-day
@@ -27,30 +23,54 @@ TRANSIENT_CODES = frozenset({408, 425})
 # an hour ten days fit on the first page.
 CHUNK_DAYS = 10
 
-# Enough to use the sixty requests a minute OpenAQ allows when pages are slow to
-# come back. They share one clock, so they never exceed it.
-WORKERS = 15
+# Requests under way at once. They share one clock, so they never exceed it.
+WORKERS = 4
 
 # OpenAQ's free tier allows 60 requests a minute and 2,000 an hour for each
-# key, and going over again and again can get the account suspended. Pacing to
-# the minute alone ran at about 2,900 an hour on 19 December 2026, and the
-# account was suspended the next day. Every request this process sends is now
-# counted against both limits, with a margin, before it is sent.
-LIMITS = ((55, 60.0), (1800, 3600.0))
+# key. Pacing to the minute alone ran at about 2,900 an hour on 19 December
+# 2026, and the account was suspended the next day. Every request is counted
+# against both limits before it is sent. The hour is held to half of what is
+# allowed because another process using the same key keeps its own count.
+LIMITS = ((40, 60.0), (1000, 3600.0))
 
-# OpenAQ also says in each response how many requests are left. Every thread
-# waits on the same clock, so running several at once never turns into a
-# burst of refusals.
-_pause_lock = threading.Lock()
+# OpenAQ suspends accounts that repeatedly go over the limits (429) or
+# repeatedly send queries too heavy to finish (408). After this many of either,
+# the process sends nothing more: something is wrong that waiting will not fix.
+MAX_REFUSALS = 3
+MAX_TIMEOUTS = 5
+
+_lock = threading.Lock()
 _pause_until = 0.0
 _sent: deque[float] = deque()
+_counts: Counter = Counter()
+_stopped: str | None = None
+
+
+class OpenAQStopped(RuntimeError):
+    """Nothing more may be sent to OpenAQ by this process."""
+
+
+class QueryTooSlow(RuntimeError):
+    """OpenAQ could not finish this query. Sending it again would not help."""
+
+
+def usage() -> str:
+    """What this process has asked of OpenAQ, for the end of a run's log."""
+
+    return (
+        f"OpenAQ requests: {_counts['requests']}. Refused for rate (429): "
+        f"{_counts['refused']}. Timed out (408): {_counts['timed out']}."
+    )
 
 
 def _wait_for_quota() -> None:
     """Wait until one more request stays inside every limit, and count it."""
 
     while True:
-        with _pause_lock:
+        with _lock:
+            if _stopped:
+                raise OpenAQStopped(_stopped)
+
             now = time.monotonic()
             longest = max(seconds for _, seconds in LIMITS)
 
@@ -67,6 +87,7 @@ def _wait_for_quota() -> None:
 
             if wait <= 0:
                 _sent.append(now)
+                _counts["requests"] += 1
                 return
 
         time.sleep(wait)
@@ -75,16 +96,29 @@ def _wait_for_quota() -> None:
 def _pause(seconds: float) -> None:
     global _pause_until
 
-    with _pause_lock:
+    with _lock:
         _pause_until = max(_pause_until, time.monotonic() + seconds)
 
 
-def _get_results(path: str, params: dict | None = None) -> list[dict]:
-    """GET one page of results, within the rate limit and with retries.
+def _count(what: str, most: int, reason: str) -> None:
+    """Count something OpenAQ objected to, and stop the process at `most`."""
 
-    Being told to wait is not a failure and does not use up an attempt. The
-    earlier version retried a refusal after at most eight seconds and then
-    gave up, inside a limit that resets every sixty.
+    global _stopped
+
+    with _lock:
+        _counts[what] += 1
+
+        if _counts[what] >= most and not _stopped:
+            _stopped = f"Stopped asking OpenAQ: {reason}"
+
+
+def _get_results(path: str, params: dict | None = None) -> list[dict]:
+    """GET one page of results, following what OpenAQ's documentation asks.
+
+    429: wait for the limit to reset, then ask again.
+    408: never send the same query again; the caller may ask for less.
+    401 and 403: the key is not accepted, so nothing more is sent at all.
+    A server error or a lost connection is tried again a few times.
     """
 
     headers = {"X-API-Key": settings.openaq_api_key}
@@ -97,29 +131,44 @@ def _get_results(path: str, params: dict | None = None) -> list[dict]:
             with httpx.Client(timeout=60, headers=headers) as client:
                 response = client.get(f"{settings.openaq_base_url}{path}", params=params)
 
-            refused = response.status_code == 429
+            code = response.status_code
 
-            if refused or response.headers.get("x-ratelimit-remaining") == "0":
-                _pause(float(response.headers.get("x-ratelimit-reset", 10)) + 1)
+            if code == 429 or response.headers.get("x-ratelimit-remaining") == "0":
+                _pause(float(response.headers.get("x-ratelimit-reset", 60)) + 1)
 
-            if refused:
+            if code == 429:
+                _count("refused", MAX_REFUSALS, f"{MAX_REFUSALS} were over the limit (429)")
                 continue
+
+            if code in (401, 403):
+                _count("not accepted", 1, f"it did not accept the key ({code})")
+                raise OpenAQStopped(_stopped)
+
+            if code == 408:
+                raise httpx.ReadTimeout("408 Request Timeout")
 
             response.raise_for_status()
 
             return response.json().get("results", [])
+        except httpx.ReadTimeout as error:
+            _count("timed out", MAX_TIMEOUTS, f"{MAX_TIMEOUTS} queries took too long (408)")
+            raise QueryTooSlow(f"{error} for {path} {params}") from error
         except httpx.HTTPError as error:
             attempt += 1
-            permanent = (
-                isinstance(error, httpx.HTTPStatusError)
-                and error.response.status_code < 500
-                and error.response.status_code not in TRANSIENT_CODES
-            )
 
-            if permanent or attempt >= MAX_ATTEMPTS:
+            if not _may_pass(error) or attempt >= MAX_ATTEMPTS:
                 raise
 
             time.sleep(2**attempt)
+
+
+def _may_pass(error: Exception) -> bool:
+    """Whether the same request could succeed if it were sent again."""
+
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code >= 500
+
+    return isinstance(error, httpx.TransportError)
 
 
 def _utc(moment: datetime) -> str:
@@ -141,6 +190,26 @@ def _fetch_measurement_page(
     )
 
 
+def _fetch_chunk(
+    sensor_id: int, start: datetime, end: datetime, limit: int, max_pages: int
+) -> list[dict]:
+    """Every page of one short window."""
+
+    found: list[dict] = []
+
+    for page in range(1, max_pages + 1):
+        rows = _fetch_measurement_page(
+            sensor_id=sensor_id, start=start, end=end, page=page, limit=limit
+        )
+        found += rows
+
+        # A short page means this window is exhausted.
+        if len(rows) < limit:
+            break
+
+    return found
+
+
 def fetch_sensor_measurements(
     sensor_id: int,
     start: datetime,
@@ -156,7 +225,8 @@ def fetch_sensor_measurements(
 
     At quarter-hourly resolution one page covers only about 10 days, which is
     why a multi-week window must be paginated rather than requested in one
-    call.
+    call. A window that OpenAQ cannot finish in time is asked for once more as
+    two halves, and never again as it was.
     """
 
     if limit > MAX_PAGE_SIZE:
@@ -166,55 +236,56 @@ def fetch_sensor_measurements(
 
     records: list[dict] = []
     seen: set[str] = set()
-    chunk_start = start
+    chunks: deque[tuple[datetime, datetime, bool]] = deque()
 
-    while chunk_start < end:
-        chunk_end = min(chunk_start + timedelta(days=CHUNK_DAYS), end)
+    while start < end:
+        chunk_end = min(start + timedelta(days=CHUNK_DAYS), end)
+        chunks.append((start, chunk_end, True))
+        start = chunk_end
 
-        for page in range(1, max_pages + 1):
-            rows = _fetch_measurement_page(
-                sensor_id=sensor_id,
-                start=chunk_start,
-                end=chunk_end,
-                page=page,
-                limit=limit,
+    while chunks:
+        chunk_start, chunk_end, may_halve = chunks.popleft()
+
+        try:
+            rows = _fetch_chunk(sensor_id, chunk_start, chunk_end, limit, max_pages)
+        except QueryTooSlow:
+            if not may_halve:
+                raise
+
+            middle = chunk_start + (chunk_end - chunk_start) / 2
+            chunks.appendleft((middle, chunk_end, False))
+            chunks.appendleft((chunk_start, middle, False))
+            continue
+
+        for row in rows:
+            period = row.get("period") or {}
+            datetime_from = period.get("datetimeFrom") or {}
+            timestamp = datetime_from.get("utc")
+
+            # A reading with no timestamp cannot be placed in time, and
+            # measurements.ts is NOT NULL, so storing it would abort the whole
+            # insert for this sensor. It is not a measurement, so it is
+            # dropped here, at the boundary.
+            if not timestamp:
+                continue
+
+            # The same observation must never be counted twice, whether pages
+            # overlap or a reading falls on the edge of two chunks.
+            if timestamp in seen:
+                continue
+
+            seen.add(timestamp)
+
+            records.append(
+                {
+                    "sensor_id": sensor_id,
+                    "ts": timestamp,
+                    "pollutant": row.get("parameter", {}).get("name"),
+                    "value": row.get("value"),
+                    "unit": row.get("parameter", {}).get("units", ""),
+                    "source": "openaq",
+                }
             )
-
-            for row in rows:
-                period = row.get("period") or {}
-                datetime_from = period.get("datetimeFrom") or {}
-                timestamp = datetime_from.get("utc")
-
-                # A reading with no timestamp cannot be placed in time, and
-                # measurements.ts is NOT NULL, so storing it would abort the
-                # whole insert for this sensor. It is not a measurement, so it
-                # is dropped here, at the boundary.
-                if not timestamp:
-                    continue
-
-                # The same observation must never be counted twice, whether
-                # pages overlap or a reading falls on the edge of two chunks.
-                if timestamp in seen:
-                    continue
-
-                seen.add(timestamp)
-
-                records.append(
-                    {
-                        "sensor_id": sensor_id,
-                        "ts": timestamp,
-                        "pollutant": row.get("parameter", {}).get("name"),
-                        "value": row.get("value"),
-                        "unit": row.get("parameter", {}).get("units", ""),
-                        "source": "openaq",
-                    }
-                )
-
-            # A short page means this chunk is exhausted.
-            if len(rows) < limit:
-                break
-
-        chunk_start = chunk_end
 
     return pd.DataFrame.from_records(records)
 
@@ -341,7 +412,7 @@ def sensors_of(location_id: int, start: datetime, end: datetime) -> list[dict]:
 
     try:
         return fetch_active_sensors(location_id, start, end)
-    except httpx.HTTPStatusError:
+    except (httpx.HTTPStatusError, QueryTooSlow):
         return [
             sensor
             for sensor in fetch_location(location_id).get("sensors", [])
@@ -350,16 +421,18 @@ def sensors_of(location_id: int, start: datetime, end: datetime) -> list[dict]:
 
 
 def run_all(tasks: dict, worker, on_result) -> dict:
-    """Run worker(task) for every task, then retry the failures once.
+    """Run worker(task) for every task, then retry once what may still pass.
 
     A server error often clears within minutes, by which time the first pass
-    has finished. Returns what still failed, with the reason.
+    has finished. A query that was too slow, or that OpenAQ rejected, is not
+    sent again. Returns what failed, with the reason.
     """
 
     failed: dict = {}
+    pending = list(tasks)
 
     for _ in range(2):
-        pending, failed = (failed or tasks), {}
+        again = []
 
         with ThreadPoolExecutor(WORKERS) as pool:
             futures = {pool.submit(worker, task): task for task in pending}
@@ -371,11 +444,18 @@ def run_all(tasks: dict, worker, on_result) -> dict:
                     result = future.result()
                 except Exception as error:
                     failed[task] = f"{type(error).__name__}: {error}"
+
+                    if _may_pass(error):
+                        again.append(task)
+
                     continue
 
+                failed.pop(task, None)
                 on_result(task, result)
 
-        if not failed:
+        pending = again
+
+        if not pending:
             break
 
     return failed

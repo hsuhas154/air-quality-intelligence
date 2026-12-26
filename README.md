@@ -172,7 +172,9 @@ python scripts/run_live_forecast.py --record /tmp/record
 ```
 
 The first run reads 60 days of history, about 5,000 requests, which takes
-about three hours under OpenAQ's hourly limit. Later ones read three days.
+about five hours at the pace the client keeps. Later ones read three days,
+about 850 requests in a little over 20 minutes. Once a week the job also looks
+for new sensors, which adds about 165 requests.
 
 ## What is built
 
@@ -208,9 +210,20 @@ about three hours under OpenAQ's hourly limit. Later ones read three days.
 - **Weather:** [Open-Meteo](https://open-meteo.com), licensed CC BY 4.0.
 - **AQI definition:** CPCB, as traced in `docs/aqi-references.md`.
 
-OpenAQ's free tier allows 60 requests a minute and 2,000 an hour. The client
-stays under both; large historical downloads belong in OpenAQ's archive on AWS
-rather than the API.
+OpenAQ's free tier allows 60 requests a minute and 2,000 an hour, and OpenAQ
+suspends accounts that repeatedly exceed them or repeatedly send queries that
+time out. The client therefore:
+
+- sends at most 40 requests a minute and 1,000 an hour, four at a time;
+- reads a sensor at most ten days at a time, so that no query needs deep pages;
+- after a 429, waits for the limit to reset, and after three stops the run;
+- after a 408, never sends the same query again: it asks once for the two
+  halves, and after five timeouts sends nothing new;
+- stops at the first 401 or 403;
+- prints how many requests, 429s and 408s each run had.
+
+Run only one job at a time with a key. Large historical downloads belong in
+[OpenAQ's archive on AWS](https://docs.openaq.org/aws/about), not the API.
 
 ### What was used
 

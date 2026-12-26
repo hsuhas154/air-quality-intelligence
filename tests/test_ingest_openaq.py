@@ -4,6 +4,7 @@ import importlib.util
 from collections import Counter
 from pathlib import Path
 
+import httpx
 import pandas as pd
 import pytest
 
@@ -41,7 +42,7 @@ def offline(monkeypatch):
     def measurements(sensor_id, start, end):
         state["attempts"][sensor_id] += 1
         if state["attempts"][sensor_id] <= state["fails"].get(sensor_id, 0):
-            raise RuntimeError("HTTP 503")
+            raise httpx.ConnectError("HTTP 503")
         return pd.DataFrame({"ts": ["2026-09-01T00:00:00Z"], "value": [20.0]})
 
     def insert(engine, station_id, df):

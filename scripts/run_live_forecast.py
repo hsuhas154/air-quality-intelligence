@@ -24,6 +24,7 @@ import pandas as pd
 
 from air_quality_intelligence.config.datasets import LIVE_CITIES
 from air_quality_intelligence.config.settings import settings
+from air_quality_intelligence.ingestion.openaq import usage
 from air_quality_intelligence.live.collect import (
     CITY_HOUR_COLUMNS,
     HISTORY_DAYS,
@@ -146,6 +147,8 @@ def main(record: Path, now: datetime) -> int:
 
     print(f"Reading {len(sensors)} sensors from {start:%Y-%m-%d %H:%M} UTC.", flush=True)
     fresh, failed = collect(sensors, start, now, progress=lambda line: print(line, flush=True))
+
+    print(usage())
 
     for key, reason in failed.items():
         print(f"  could not read {key}: {reason[:160]}")
