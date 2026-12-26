@@ -173,8 +173,8 @@ python scripts/run_live_forecast.py --record /tmp/record
 
 The first run reads 60 days of history, about 5,000 requests, which takes
 about five hours at the pace the client keeps. Later ones read three days,
-about 850 requests in a little over 20 minutes. Once a week the job also looks
-for new sensors, which adds about 165 requests.
+about 850 requests in 20 minutes to an hour, depending on how fast OpenAQ
+answers. Once a week the job also looks for new sensors, which adds about 250.
 
 ## What is built
 
